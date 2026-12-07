@@ -1,0 +1,234 @@
+use bevy::{
+    ecs::{
+        change_detection::Tick,
+        component::Mutable,
+        system::{ScheduleSystem, SystemChangeTick, SystemParam},
+    },
+    prelude::*,
+};
+use std::marker::PhantomData;
+
+#[cfg(feature = "transform")]
+pub mod transform;
+
+pub mod prelude {
+    pub use super::{FixedInterpolation, FixedInterpolationHelper, FixedInterpolationPlugin};
+
+    #[cfg(feature = "transform")]
+    pub use super::transform::*;
+}
+
+pub struct FixedInterpolationPlugin<T, U = ()> {
+    add_ease_systems: Box<dyn Fn(&mut App) + Send + Sync>,
+    _marker: PhantomData<(T, U)>,
+}
+
+impl<T, U> Plugin for FixedInterpolationPlugin<T, U>
+where
+    T: Component<Mutability = Mutable> + Clone + Send + Sync + 'static,
+    U: Send + Sync + 'static,
+{
+    fn build(&self, app: &mut App) {
+        app.init_resource::<LastFixedEasing<T, U>>()
+            .add_systems(
+                RunFixedMainLoop,
+                reset_on_user_change::<T, U>.in_set(RunFixedMainLoopSystems::BeforeFixedMainLoop),
+            )
+            .add_systems(FixedFirst, start::<T, U>)
+            .add_systems(FixedLast, end::<T, U>);
+
+        (self.add_ease_systems)(app);
+    }
+}
+
+impl<T, U> FixedInterpolationPlugin<T, U>
+where
+    T: Send + Sync + 'static,
+    U: Send + Sync + 'static,
+{
+    pub fn ease_with<S, M>(ease_systems: S) -> Self
+    where
+        S: IntoScheduleConfigs<ScheduleSystem, M> + Clone + Send + Sync + 'static,
+    {
+        Self {
+            add_ease_systems: Box::new(move |app| {
+                app.add_systems(
+                    RunFixedMainLoop,
+                    (ease_systems.clone(), update_last_fixed_easing::<T, U>)
+                        .chain()
+                        .in_set(RunFixedMainLoopSystems::AfterFixedMainLoop),
+                );
+            }),
+            _marker: PhantomData,
+        }
+    }
+}
+
+fn reset_on_user_change<T, U>(
+    query: Query<(&mut FixedInterpolation<T, U>, Ref<T>)>,
+    last_fixed_easing: Res<LastFixedEasing<T, U>>,
+) where
+    T: Component<Mutability = Mutable>,
+    U: Send + Sync + 'static,
+{
+    for (mut interpolation, t) in query {
+        let user_changed = t.is_changed_after(last_fixed_easing.tick);
+        if user_changed {
+            interpolation.reset();
+        }
+    }
+}
+
+fn start<T, U>(query: Query<(&mut FixedInterpolation<T, U>, Option<&T>)>)
+where
+    T: Component<Mutability = Mutable> + Clone,
+    U: Send + Sync + 'static,
+{
+    for (mut interpolation, start) in query {
+        interpolation.reset();
+        interpolation.start = start.cloned();
+    }
+}
+
+fn end<T, U>(query: Query<(&mut FixedInterpolation<T, U>, Option<&T>)>)
+where
+    T: Component<Mutability = Mutable> + Clone,
+    U: Send + Sync + 'static,
+{
+    for (mut interpolation, end) in query {
+        interpolation.end = end.cloned();
+    }
+}
+
+fn update_last_fixed_easing<T, U>(
+    system_change_tick: SystemChangeTick,
+    mut last_fixed_easing: ResMut<LastFixedEasing<T, U>>,
+) where
+    T: Send + Sync + 'static,
+    U: Send + Sync + 'static,
+{
+    last_fixed_easing.tick = system_change_tick.this_run();
+}
+
+#[derive(Resource)]
+struct LastFixedEasing<T, U> {
+    tick: Tick,
+    _marker: PhantomData<(T, U)>,
+}
+
+impl<T, U> Default for LastFixedEasing<T, U> {
+    fn default() -> Self {
+        Self {
+            tick: Tick::default(),
+            _marker: PhantomData,
+        }
+    }
+}
+
+#[derive(Component, Debug, Default, Clone)]
+pub struct FixedInterpolation<T, U = ()> {
+    start: Option<T>,
+    end: Option<T>,
+    data: U,
+    disabled: bool,
+}
+
+impl<T, U> From<U> for FixedInterpolation<T, U> {
+    fn from(data: U) -> Self {
+        Self {
+            start: None,
+            end: None,
+            data,
+            disabled: false,
+        }
+    }
+}
+
+impl<T, U> FixedInterpolation<T, U> {
+    pub fn reset(&mut self) {
+        self.start = None;
+        self.end = None;
+    }
+
+    pub fn start(&self) -> Option<&T> {
+        self.start.as_ref()
+    }
+
+    pub fn end(&self) -> Option<&T> {
+        self.end.as_ref()
+    }
+
+    pub fn start_end(&self) -> Option<(&T, &T)> {
+        self.start().zip(self.end())
+    }
+
+    pub fn with_data(mut self, data: U) -> Self {
+        self.set_data(data);
+        self
+    }
+
+    pub fn set_data(&mut self, data: U) {
+        self.data = data;
+    }
+
+    pub fn data(&self) -> &U {
+        &self.data
+    }
+
+    pub fn data_mut(&mut self) -> &mut U {
+        &mut self.data
+    }
+
+    pub fn with_disabled(mut self, disabled: bool) -> Self {
+        self.set_disabled(disabled);
+        self
+    }
+
+    pub fn set_disabled(&mut self, disabled: bool) {
+        self.disabled = disabled;
+    }
+
+    pub fn disabled(&self) -> bool {
+        self.disabled
+    }
+}
+
+#[derive(SystemParam)]
+pub struct FixedInterpolationHelper<'w, 's, T, U>
+where
+    T: Component<Mutability = Mutable> + Send + Sync + 'static,
+    U: Send + Sync + 'static,
+{
+    last_fixed_easing: Res<'w, LastFixedEasing<T, U>>,
+    ts: Query<'w, 's, &'static mut T>,
+    interpolations: Query<'w, 's, &'static mut FixedInterpolation<T, U>>,
+}
+
+impl<'w, 's, T, U> FixedInterpolationHelper<'w, 's, T, U>
+where
+    T: Component<Mutability = Mutable> + Send + Sync + 'static,
+    U: Send + Sync + 'static,
+{
+    pub fn reset(&mut self, entity: Entity) {
+        if let Ok(mut interpolation) = self.interpolations.get_mut(entity) {
+            if let Some(end) = interpolation.end.take()
+                && let Ok(mut t) = self.ts.get_mut(entity)
+            {
+                let user_changed = t.is_changed_after(self.last_fixed_easing.tick);
+                if !user_changed {
+                    *t = end;
+                }
+            }
+            interpolation.reset();
+        }
+    }
+
+    pub fn reset_to(&mut self, entity: Entity, value: T) {
+        if let Ok(mut interpolation) = self.interpolations.get_mut(entity) {
+            interpolation.reset();
+        }
+        if let Ok(mut t) = self.ts.get_mut(entity) {
+            *t = value;
+        }
+    }
+}

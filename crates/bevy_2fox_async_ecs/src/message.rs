@@ -1,0 +1,107 @@
+use super::prelude::*;
+use bevy::{ecs::message::MessageCursor, prelude::*};
+use futures::{channel::mpsc, future::BoxFuture, prelude::*};
+use std::{
+    pin::Pin,
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
+    task::{Context, Poll},
+};
+
+//==================================================================================================
+// MessageStreamTaskExt
+//==================================================================================================
+
+pub trait MessageStreamTaskExt: Message + Clone {
+    fn to_future(world: &World) -> BoxFuture<'static, Self> {
+        let mut stream = Self::message_stream(world);
+        async move { stream.next_message().await }.boxed()
+    }
+
+    fn message_stream(world: &World) -> MessageStream<Self> {
+        MessageStream::new(world)
+    }
+}
+
+impl<T> MessageStreamTaskExt for T where T: Message + Clone {}
+
+//==================================================================================================
+// MessageStream
+//==================================================================================================
+
+#[must_use]
+pub struct MessageStream<M> {
+    quit_tx: Arc<AtomicBool>,
+    message_rx: mpsc::UnboundedReceiver<M>,
+}
+
+impl<M> Drop for MessageStream<M> {
+    fn drop(&mut self) {
+        self.quit_tx.store(true, Ordering::Relaxed);
+    }
+}
+
+impl<M> Stream for MessageStream<M>
+where
+    M: Message + Clone,
+{
+    type Item = M;
+
+    fn poll_next(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Option<Self::Item>> {
+        let this = self.get_mut();
+        let pinned_message_rx = Pin::new(&mut this.message_rx);
+        match pinned_message_rx.poll_next(cx) {
+            Poll::Ready(Some(result)) => Poll::Ready(Some(result)),
+            // Sender was dropped, most likely during app shutdown.
+            // Ignore the disconnect and keep the stream pending.
+            Poll::Ready(None) | Poll::Pending => Poll::Pending,
+        }
+    }
+}
+
+impl<M> MessageStream<M>
+where
+    M: Message + Clone,
+{
+    pub fn new(world: &World) -> Self {
+        let quit_tx = Arc::new(AtomicBool::new(false));
+        let quit_rx = quit_tx.clone();
+        let (message_tx, message_rx) = mpsc::unbounded();
+        let mut reader = MessageCursor::default();
+
+        let cx = world.resource::<AsyncContext>().task_context();
+        cx.world_task_looped(move |world| {
+            if quit_rx.load(Ordering::Relaxed) {
+                return WorldTaskLoop::Return(());
+            }
+
+            for message in reader.read(world.resource::<Messages<M>>()) {
+                let _ = message_tx.unbounded_send(message.clone());
+            }
+
+            WorldTaskLoop::Continue(WorldTaskDelay::Ticks(1))
+        })
+        .detach();
+
+        Self {
+            quit_tx,
+            message_rx,
+        }
+    }
+}
+
+impl<M> MessageStream<M>
+where
+    M: Message + Clone,
+{
+    pub async fn next_message(&mut self) -> M {
+        match self.next().await {
+            Some(v) => v,
+            // This should be unreachable in this design,
+            // but must be handled because Stream requires Option.
+            None => unreachable!(),
+        }
+    }
+}

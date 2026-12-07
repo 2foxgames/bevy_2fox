@@ -1,0 +1,31 @@
+[package]
+name = "bevy_2fox_audio"
+version = "0.1.0"
+edition = "2024"
+
+[features]
+default = ["vorbis"]
+aac = ["rodio/symphonia-aac"]
+flac = ["rodio/claxon"]
+mp3 = ["rodio/mp3"]
+mp4 = ["rodio/mp4"]
+symphonia-flac = ["rodio/flac"]
+symphonia-vorbis = ["rodio/vorbis"]
+symphonia-wav = ["rodio/wav"]
+tracing = ["rodio/tracing"]
+vorbis = ["rodio/lewton"]
+wav = ["rodio/hound"]
+
+[dependencies]
+bevy = { workspace = true, features = ["bevy_window"] }
+futures.workspace = true
+rodio = { workspace = true, default-features = false, features = ["playback"] }
+
+[lints]
+workspace = true
+
+[dev-dependencies]
+bevy = { workspace = true, features = ["2d"] }
+
+[[example]]
+name = "hello_world"

@@ -1,0 +1,55 @@
+[package]
+name = "bevy_2fox"
+version = "0.1.0"
+edition = "2024"
+
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+
+[workspace.dependencies]
+approx = "0.7.0"
+bevy = { version = "0.20.1", default-features = false, features = ["default_app"] }
+bitflags = "2.13.2"
+futures = "0.3.34"
+raw-window-handle = "0.6.2"
+rodio = "0.23.0"
+sdl3 = "0.23.0"
+
+# Features
+bevy_2fox_async_ecs.path = "crates/bevy_2fox_async_ecs"
+bevy_2fox_fixed_interpolation.path = "crates/bevy_2fox_fixed_interpolation"
+bevy_2fox_pointer_order.path = "crates/bevy_2fox_pointer_order"
+bevy_2fox_time_smoothing.path = "crates/bevy_2fox_time_smoothing"
+
+# Workarounds
+bevy_2fox_audio.path = "crates/bevy_2fox_audio"
+bevy_2fox_sdl3.path = "crates/bevy_2fox_sdl3"
+
+[workspace.lints.rust]
+redundant_imports = "warn"
+
+[features]
+default = ["async_ecs", "fixed_interpolation", "pointer_order", "time_smoothing"]
+
+# Features
+async_ecs = ["bevy_2fox_async_ecs"]
+fixed_interpolation = ["bevy_2fox_fixed_interpolation"]
+pointer_order = ["bevy_2fox_pointer_order"]
+time_smoothing = ["bevy_2fox_time_smoothing"]
+
+# Workarounds
+audio = ["bevy_2fox_audio"]
+sdl3 = ["bevy_2fox_sdl3"]
+
+[dependencies]
+bevy.workspace = true
+bevy_2fox_async_ecs = { workspace = true, optional = true }
+bevy_2fox_audio = { workspace = true, optional = true }
+bevy_2fox_fixed_interpolation = { workspace = true, optional = true }
+bevy_2fox_pointer_order = { workspace = true, optional = true }
+bevy_2fox_sdl3 = { workspace = true, optional = true }
+bevy_2fox_time_smoothing = { workspace = true, optional = true }
+
+[lints]
+workspace = true

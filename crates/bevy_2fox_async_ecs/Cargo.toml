@@ -1,0 +1,17 @@
+[package]
+name = "bevy_2fox_async_ecs"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+bevy.workspace = true
+futures.workspace = true
+
+[lints]
+workspace = true
+
+[dev-dependencies]
+bevy = { workspace = true, features = ["2d"] }
+
+[[example]]
+name = "hello_world"
