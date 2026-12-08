@@ -37,7 +37,7 @@ bevy_2fox = {
 #    features = ["wav"],
 #}
 
-# Enable a feature only on a specivic target os.
+# Enable a feature only on a specific target os.
 #[target.'cfg(target_os = "ios")'.dependencies]
 #bevy_2fox = {
 #    git = "https://github.com/2foxgames/bevy_2fox.git",
