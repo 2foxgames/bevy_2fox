@@ -19,10 +19,6 @@ const EXIT_FAILURE: NonZeroU8 = NonZeroU8::new(1).unwrap();
 
 pub(crate) struct RequestAppLoopExit(pub bool);
 
-//==================================================================================================
-// App
-//==================================================================================================
-
 thread_local! {
     static APP: RefCell<Option<App>> = const { RefCell::new(None) };
 }
@@ -44,10 +40,6 @@ where
     })
     .map_err(|_| "Failed to access thread-local Bevy App".to_string())?
 }
-
-//==================================================================================================
-// AppLoop
-//==================================================================================================
 
 pub(crate) struct AppLoopState {
     raw_sdl_events: Vec<RawSdlEvent>,
@@ -299,10 +291,6 @@ fn apply_frame_pacing(app: &mut App, frame_start: Instant) {
         }
     }
 }
-
-//==================================================================================================
-// EventWatch
-//==================================================================================================
 
 /// Handles sdl lifecycle events that need direct access to the bevy app.
 ///

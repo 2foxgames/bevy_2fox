@@ -10,10 +10,6 @@ use std::{
     task::{Context, Poll},
 };
 
-//==================================================================================================
-// MessageStreamTaskExt
-//==================================================================================================
-
 pub trait MessageStreamTaskExt: Message + Clone {
     fn to_future(world: &World) -> BoxFuture<'static, Self> {
         let mut stream = Self::message_stream(world);
@@ -26,10 +22,6 @@ pub trait MessageStreamTaskExt: Message + Clone {
 }
 
 impl<T> MessageStreamTaskExt for T where T: Message + Clone {}
-
-//==================================================================================================
-// MessageStream
-//==================================================================================================
 
 #[must_use]
 pub struct MessageStream<M> {

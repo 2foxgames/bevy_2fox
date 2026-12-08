@@ -14,10 +14,6 @@ pub mod prelude {
     };
 }
 
-//==================================================================================================
-// TimeSmoothingPlugin
-//==================================================================================================
-
 /// Smooths Bevy's frame delta time.
 ///
 /// Runs before Bevy's time systems each frame and sets [`TimeUpdateStrategy::ManualDuration`] to

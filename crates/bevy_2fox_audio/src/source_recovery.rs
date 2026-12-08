@@ -2,10 +2,6 @@ use futures::channel::oneshot;
 use rodio::{ChannelCount, Sample, SampleRate, Source, source::SeekError};
 use std::{fmt, time::Duration};
 
-//==================================================================================================
-// SourceRecoveryError
-//==================================================================================================
-
 pub enum SourceRecoveryError {
     Empty(SourceRecovery),
     Canceled {
@@ -25,10 +21,6 @@ impl fmt::Debug for SourceRecoveryError {
     }
 }
 
-//==================================================================================================
-// SourceRecovery
-//==================================================================================================
-
 pub struct SourceRecovery {
     source_rx: oneshot::Receiver<Box<dyn Source + Send + 'static>>,
 }
@@ -45,10 +37,6 @@ impl SourceRecovery {
         }
     }
 }
-
-//==================================================================================================
-// RecoverableSource
-//==================================================================================================
 
 pub struct RecoverableSource {
     inner: Option<Box<dyn Source + Send + 'static>>,

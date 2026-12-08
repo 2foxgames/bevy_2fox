@@ -1,10 +1,6 @@
 use bevy::prelude::*;
 use std::{num::NonZeroUsize, time::Duration};
 
-//==================================================================================================
-// TimeSmoothingConfig
-//==================================================================================================
-
 #[derive(Debug, Clone, Copy)]
 pub struct TimeSmoothingConfig {
     /// Defines how to handle delta time outliers.
@@ -37,10 +33,6 @@ impl TimeSmoothingConfig {
     }
 }
 
-//==================================================================================================
-// DeltaOutlierThreshold
-//==================================================================================================
-
 #[derive(Debug, Clone, Copy)]
 pub enum DeltaOutlierPolicy {
     None,
@@ -57,10 +49,6 @@ pub enum DeltaOutlierPolicy {
         threshold: Duration,
     },
 }
-
-//==================================================================================================
-// TimeSmoothing
-//==================================================================================================
 
 #[derive(Resource, Debug, Clone)]
 pub struct TimeSmoothing {

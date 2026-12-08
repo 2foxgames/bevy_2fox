@@ -58,10 +58,6 @@ fn track_pointer_order(
     }
 }
 
-//==================================================================================================
-// OrderedPointer
-//==================================================================================================
-
 #[derive(Debug, Clone, Copy, Eq, PartialEq, Hash)]
 pub enum OrderedPointer {
     Mouse(MouseButton),
@@ -84,10 +80,6 @@ impl From<OrderedPointer> for PointerId {
         }
     }
 }
-
-//==================================================================================================
-// PointerOrder
-//==================================================================================================
 
 #[derive(Resource, Debug, Clone, Eq, PartialEq, Hash)]
 pub struct PointerOrder {

@@ -29,23 +29,11 @@ use bevy::{
 use sdl3::event::{Event as SdlEvent, WindowEvent as SdlWindowEvent};
 use std::path::PathBuf;
 
-//==================================================================================================
-// RawSdlEvent
-//==================================================================================================
-
 #[derive(Debug, Clone, PartialEq, Message)]
 pub struct RawSdlEvent(pub SdlEvent);
 
-//==================================================================================================
-// FileDragAndDropSuccess
-//==================================================================================================
-
 #[derive(Component, Clone, Copy)]
 struct FileDragAndDropSuccess(bool);
-
-//==================================================================================================
-// SdlEvent
-//==================================================================================================
 
 pub(crate) fn handle_sdl_event(
     world: &mut World,
@@ -591,10 +579,6 @@ pub(crate) fn handle_sdl_event(
     RequestAppLoopExit(request_app_loop_exit)
 }
 
-//==================================================================================================
-// SdlWindowEvent
-//==================================================================================================
-
 pub(crate) fn handle_sdl_window_event(
     world: &mut World,
     entity: Entity,
@@ -736,10 +720,6 @@ pub(crate) fn handle_sdl_window_event(
     sync_window_scale_factors_state.apply(world);
 }
 
-//==================================================================================================
-// BevyWindowEvents
-//==================================================================================================
-
 pub(crate) fn forward_bevy_window_events(world: &mut World, window_events: Vec<WindowEvent>) {
     for window_event in window_events.iter() {
         match window_event.clone() {
@@ -831,10 +811,6 @@ pub(crate) fn forward_bevy_window_events(world: &mut World, window_events: Vec<W
         world.write_message_batch(window_events);
     }
 }
-
-//==================================================================================================
-// Helpers
-//==================================================================================================
 
 fn try_with_window<F, R>(world: &mut World, entity: Entity, f: F) -> Option<R>
 where

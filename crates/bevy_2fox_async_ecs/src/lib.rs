@@ -306,10 +306,6 @@ fn update_receive_world_tasks(mut cx: ResMut<AsyncContext>) {
     cx.update_pipeline.receive();
 }
 
-//==================================================================================================
-// WorldTask
-//==================================================================================================
-
 #[must_use = "futures do nothing unless you `.await`, `.spawn()`, `.detach()` or poll them"]
 pub struct WorldTask<R = ()> {
     data: Option<WorldTaskData>,
@@ -417,29 +413,17 @@ where
     }
 }
 
-//==================================================================================================
-// WorldTaskData
-//==================================================================================================
-
 struct WorldTaskData {
     task: WorldTaskFn,
     delay: WorldTaskDelay,
     schedule: WorldTaskSchedule,
 }
 
-//==================================================================================================
-// WorldTaskFn
-//==================================================================================================
-
 #[allow(clippy::type_complexity)]
 enum WorldTaskFn {
     Once(Box<dyn FnOnce(&mut World) + Send + Sync>),
     Loop(Box<dyn FnMut(&mut World) -> Option<WorldTaskDelay> + Send + Sync>),
 }
-
-//==================================================================================================
-// WorldTaskDelay
-//==================================================================================================
 
 #[derive(Default, Copy, Clone, PartialEq, Eq, Hash)]
 pub enum WorldTaskDelay {
@@ -463,20 +447,12 @@ impl WorldTaskDelay {
     }
 }
 
-//==================================================================================================
-// WorldTaskSchedule
-//==================================================================================================
-
 #[derive(Default, Copy, Clone, PartialEq, Eq, Hash)]
 pub enum WorldTaskSchedule {
     #[default]
     Update,
     FixedUpdate,
 }
-
-//==================================================================================================
-// WorldTaskLoop
-//==================================================================================================
 
 pub enum WorldTaskLoop<R = ()> {
     /// If `[WorldTaskDelay::is_zero]` is ture, it will immediately start with the next iteration.
@@ -494,10 +470,6 @@ impl<R: Clone> Clone for WorldTaskLoop<R> {
 }
 
 impl<R: Copy> Copy for WorldTaskLoop<R> {}
-
-//==================================================================================================
-// AsyncContext
-//==================================================================================================
 
 #[derive(Resource)]
 pub struct AsyncContext {
@@ -551,10 +523,6 @@ impl AsyncContext {
         }
     }
 }
-
-//==================================================================================================
-// WorldTaskPipeline
-//==================================================================================================
 
 struct WorldTaskPipeline {
     world_tasks: Vec<Option<WorldTaskFn>>,
@@ -651,10 +619,6 @@ impl WorldTaskPipeline {
     }
 }
 
-//==================================================================================================
-// AsyncTaskContext
-//==================================================================================================
-
 #[derive(Clone)]
 pub struct AsyncTaskContext {
     update_world_task_tx: mpsc::UnboundedSender<(Option<WorldTaskFn>, WorldTaskDelay)>,
@@ -697,10 +661,6 @@ impl AsyncTaskContext {
         let _ = sender.unbounded_send((Some(task), delay));
     }
 }
-
-//==================================================================================================
-// SpawnAsyncTaskExt
-//==================================================================================================
 
 pub trait SpawnAsyncTaskExt {
     fn spawn_async_task<T, F, R>(&self, task: T) -> Task<R>
@@ -746,10 +706,6 @@ impl SpawnAsyncTaskExt for AsyncTaskContext {
     }
 }
 
-//==================================================================================================
-// SpawnAsyncTaskDeferredExt
-//==================================================================================================
-
 pub trait SpawnAsyncTaskDeferredExt {
     fn spawn_async_task<T, F>(&mut self, task: T)
     where
@@ -768,10 +724,6 @@ impl SpawnAsyncTaskDeferredExt for Commands<'_, '_> {
         });
     }
 }
-
-//==================================================================================================
-// helper functions
-//==================================================================================================
 
 fn checked_duration_from_secs_f64(secs: f64) -> Duration {
     debug_assert!(secs >= 0.0, "Duration must be non-negative");

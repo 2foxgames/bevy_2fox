@@ -6,10 +6,6 @@ use bevy::prelude::*;
 use rodio::{Decoder, Player, Source, mixer::Mixer};
 use std::{collections::VecDeque, io::Cursor, mem, sync::Mutex, time::Duration};
 
-//==================================================================================================
-// QueuedAudioSource
-//==================================================================================================
-
 pub enum QueuedAudioSource {
     // Mutex because:
     // Component requires Sync.
@@ -39,10 +35,6 @@ impl From<Handle<AudioFile>> for QueuedAudioSource {
         }
     }
 }
-
-//==================================================================================================
-// AudioPlayer
-//==================================================================================================
 
 #[derive(Component)]
 pub struct AudioPlayer {
