@@ -19,6 +19,8 @@ pub use bevy_2fox_time_smoothing as time_smoothing;
 use bevy::app::plugin_group;
 
 pub mod prelude {
+    pub use super::TwoFoxDefaultPlugins;
+
     #[cfg(feature = "async_ecs")]
     pub use bevy_2fox_async_ecs::prelude::*;
 
