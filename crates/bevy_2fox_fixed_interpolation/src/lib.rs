@@ -79,14 +79,19 @@ fn reset_on_user_change<T, U>(
     }
 }
 
-fn start<T, U>(query: Query<(&mut FixedInterpolation<T, U>, Option<&T>)>)
+fn start<T, U>(query: Query<(&mut FixedInterpolation<T, U>, Option<&mut T>)>)
 where
     T: Component<Mutability = Mutable> + Clone,
     U: Send + Sync + 'static,
 {
-    for (mut interpolation, start) in query {
+    for (mut interpolation, mut start) in query {
+        if let Some(end) = &interpolation.end
+            && let Some(start) = &mut start
+        {
+            **start = end.clone();
+        }
         interpolation.reset();
-        interpolation.start = start.cloned();
+        interpolation.start = start.as_deref().cloned();
     }
 }
 
