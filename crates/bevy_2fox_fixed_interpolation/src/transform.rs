@@ -80,16 +80,16 @@ impl TransformFixedInterpolation {
 
     pub fn set_translation_disabled(&mut self, disabled: bool) {
         if disabled {
-            self.data_mut()
+            self.data
                 .insert(TransformFixedInterpolationData::TRANSLATION_DISABLED);
         } else {
-            self.data_mut()
+            self.data
                 .remove(TransformFixedInterpolationData::TRANSLATION_DISABLED);
         }
     }
 
     pub fn translation_disabled(&self) -> bool {
-        self.data()
+        self.data
             .contains(TransformFixedInterpolationData::TRANSLATION_DISABLED)
     }
 
@@ -100,16 +100,16 @@ impl TransformFixedInterpolation {
 
     pub fn set_rotation_disabled(&mut self, disabled: bool) {
         if disabled {
-            self.data_mut()
+            self.data
                 .insert(TransformFixedInterpolationData::ROTATION_DISABLED);
         } else {
-            self.data_mut()
+            self.data
                 .remove(TransformFixedInterpolationData::ROTATION_DISABLED);
         }
     }
 
     pub fn rotation_disabled(&self) -> bool {
-        self.data()
+        self.data
             .contains(TransformFixedInterpolationData::ROTATION_DISABLED)
     }
 
@@ -120,16 +120,16 @@ impl TransformFixedInterpolation {
 
     pub fn set_scale_disabled(&mut self, disabled: bool) {
         if disabled {
-            self.data_mut()
+            self.data
                 .insert(TransformFixedInterpolationData::SCALE_DISABLED);
         } else {
-            self.data_mut()
+            self.data
                 .remove(TransformFixedInterpolationData::SCALE_DISABLED);
         }
     }
 
     pub fn scale_disabled(&self) -> bool {
-        self.data()
+        self.data
             .contains(TransformFixedInterpolationData::SCALE_DISABLED)
     }
 }

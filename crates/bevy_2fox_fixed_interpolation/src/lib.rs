@@ -127,10 +127,10 @@ impl<T, U> Default for LastFixedEasing<T, U> {
 
 #[derive(Component, Debug, Default, Clone)]
 pub struct FixedInterpolation<T, U = ()> {
-    start: Option<T>,
-    end: Option<T>,
-    data: U,
-    disabled: bool,
+    pub start: Option<T>,
+    pub end: Option<T>,
+    pub data: U,
+    pub disabled: bool,
 }
 
 impl<T, U> From<U> for FixedInterpolation<T, U> {
@@ -150,46 +150,38 @@ impl<T, U> FixedInterpolation<T, U> {
         self.end = None;
     }
 
-    pub fn start(&self) -> Option<&T> {
-        self.start.as_ref()
+    pub fn with_start(mut self, start: T) -> Self {
+        self.start = Some(start);
+        self
     }
 
-    pub fn end(&self) -> Option<&T> {
-        self.end.as_ref()
+    pub fn with_end(mut self, end: T) -> Self {
+        self.end = Some(end);
+        self
+    }
+
+    pub fn with_start_end(mut self, start: T, end: T) -> Self {
+        self.start = Some(start);
+        self.end = Some(end);
+        self
     }
 
     pub fn start_end(&self) -> Option<(&T, &T)> {
-        self.start().zip(self.end())
+        self.start.as_ref().zip(self.end.as_ref())
+    }
+
+    pub fn start_end_mut(&mut self) -> Option<(&mut T, &mut T)> {
+        self.start.as_mut().zip(self.end.as_mut())
     }
 
     pub fn with_data(mut self, data: U) -> Self {
-        self.set_data(data);
-        self
-    }
-
-    pub fn set_data(&mut self, data: U) {
         self.data = data;
-    }
-
-    pub fn data(&self) -> &U {
-        &self.data
-    }
-
-    pub fn data_mut(&mut self) -> &mut U {
-        &mut self.data
+        self
     }
 
     pub fn with_disabled(mut self, disabled: bool) -> Self {
-        self.set_disabled(disabled);
-        self
-    }
-
-    pub fn set_disabled(&mut self, disabled: bool) {
         self.disabled = disabled;
-    }
-
-    pub fn disabled(&self) -> bool {
-        self.disabled
+        self
     }
 }
 
