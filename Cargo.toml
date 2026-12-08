@@ -53,3 +53,9 @@ bevy_2fox_time_smoothing = { workspace = true, optional = true }
 
 [lints]
 workspace = true
+
+[dev-dependencies]
+bevy = { workspace = true, features = ["2d"] }
+
+[[example]]
+name = "hello_world"

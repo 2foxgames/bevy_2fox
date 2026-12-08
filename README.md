@@ -17,3 +17,15 @@ Features:
 Workarounds:
 - bevy_2fox_audio
 - bevy_2fox_sdl3
+
+```rust
+use bevy::prelude::*;
+use bevy_2fox::prelude::*;
+
+#[bevy_main]
+fn main() -> AppExit {
+    App::new()
+        .add_plugins((DefaultPlugins, TwoFoxDefaultPlugins))
+        .run()
+}
+```
