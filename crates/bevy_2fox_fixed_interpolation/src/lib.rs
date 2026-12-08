@@ -209,6 +209,33 @@ where
     T: Component<Mutability = Mutable> + Send + Sync + 'static,
     U: Send + Sync + 'static,
 {
+    pub fn data(&self) -> &Query<'w, 's, &'static mut T> {
+        &self.ts
+    }
+
+    pub fn data_mut(&mut self) -> &mut Query<'w, 's, &'static mut T> {
+        &mut self.ts
+    }
+
+    pub fn interpolations(&self) -> &Query<'w, 's, &'static mut FixedInterpolation<T, U>> {
+        &self.interpolations
+    }
+
+    pub fn interpolations_mut(
+        &mut self,
+    ) -> &mut Query<'w, 's, &'static mut FixedInterpolation<T, U>> {
+        &mut self.interpolations
+    }
+
+    pub fn data_interpolations_mut(
+        &mut self,
+    ) -> (
+        &mut Query<'w, 's, &'static mut T>,
+        &mut Query<'w, 's, &'static mut FixedInterpolation<T, U>>,
+    ) {
+        (&mut self.ts, &mut self.interpolations)
+    }
+
     pub fn reset(&mut self, entity: Entity) {
         if let Ok(mut interpolation) = self.interpolations.get_mut(entity) {
             if let Some(end) = interpolation.end.take()
