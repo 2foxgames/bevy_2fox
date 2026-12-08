@@ -18,6 +18,35 @@ Workarounds:
 - bevy_2fox_audio
 - bevy_2fox_sdl3
 
+```toml
+bevy_2fox = {
+    git = "https://github.com/2foxgames/bevy_2fox.git",
+    branch = "main",
+    #tag = "vX.X.X",
+    features = [
+        "audio",
+        #"audio_no_default", # bevy_2fox_audio without default features.
+    ],
+}
+
+# Just one
+#bevy_2fox_audio = {
+#    git = "https://github.com/2foxgames/bevy_2fox.git",
+#    branch = "main",
+#    #tag = "vX.X.X",
+#    features = ["wav"],
+#}
+
+# Enable a feature only on a specivic target os.
+#[target.'cfg(target_os = "ios")'.dependencies]
+#bevy_2fox = {
+#    git = "https://github.com/2foxgames/bevy_2fox.git",
+#    branch = "main",
+#    #tag = "vX.X.X",
+#    features = ["sdl3"],
+#}
+```
+
 ```rust
 use bevy::prelude::*;
 use bevy_2fox::prelude::*;
