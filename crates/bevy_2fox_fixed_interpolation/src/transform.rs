@@ -16,24 +16,21 @@ impl Default for TransformFixedInterpolationPlugin {
              mut query: Query<(&mut Transform, &TransformFixedInterpolation)>| {
                 let overstep_fraction = fixed_time.overstep_fraction();
                 for (mut transform, interpolation) in &mut query {
+                    if interpolation.disabled {
+                        continue;
+                    }
                     let Some((start, end)) = interpolation.start_end() else {
                         continue;
                     };
-
-                    let Transform {
-                        translation,
-                        rotation,
-                        scale,
-                    } = &mut *transform;
-
                     if !interpolation.translation_disabled() {
-                        *translation = start.translation.lerp(end.translation, overstep_fraction);
+                        transform.translation =
+                            start.translation.lerp(end.translation, overstep_fraction);
                     }
                     if !interpolation.rotation_disabled() {
-                        *rotation = start.rotation.slerp(end.rotation, overstep_fraction);
+                        transform.rotation = start.rotation.slerp(end.rotation, overstep_fraction);
                     }
                     if !interpolation.scale_disabled() {
-                        *scale = start.scale.lerp(end.scale, overstep_fraction);
+                        transform.scale = start.scale.lerp(end.scale, overstep_fraction);
                     }
                 }
             },
