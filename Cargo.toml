@@ -33,23 +33,43 @@ redundant_imports = "warn"
 default = ["async_ecs", "fixed_interpolation", "pointer_order", "time_smoothing"]
 
 # Features
-async_ecs = ["bevy_2fox_async_ecs"]
-fixed_interpolation = ["bevy_2fox_fixed_interpolation"]
-pointer_order = ["bevy_2fox_pointer_order"]
-time_smoothing = ["bevy_2fox_time_smoothing"]
+async_ecs_no_default = ["bevy_2fox_async_ecs"]
+async_ecs = ["async_ecs_no_default"]
+
+fixed_interpolation_no_default = ["bevy_2fox_fixed_interpolation"]
+fixed_interpolation = ["fixed_interpolation_no_default", "bevy_2fox_fixed_interpolation/transform"]
+
+pointer_order_no_default = ["bevy_2fox_pointer_order"]
+pointer_order = ["pointer_order_no_default"]
+
+time_smoothing_no_default = ["bevy_2fox_time_smoothing"]
+time_smoothing = ["time_smoothing_no_default"]
 
 # Workarounds
-audio = ["bevy_2fox_audio"]
-sdl3 = ["bevy_2fox_sdl3"]
+audio_no_default = ["bevy_2fox_audio"]
+audio = ["audio_no_default", "bevy_2fox_audio/vorbis"]
+aac = ["bevy_2fox_audio/aac"]
+flac = ["bevy_2fox_audio/flac"]
+mp3 = ["bevy_2fox_audio/mp3"]
+mp4 = ["bevy_2fox_audio/mp4"]
+symphonia-flac = ["bevy_2fox_audio/symphonia-flac"]
+symphonia-vorbis = ["bevy_2fox_audio/symphonia-vorbis"]
+symphonia-wav = ["bevy_2fox_audio/symphonia-wav"]
+tracing = ["bevy_2fox_audio/tracing"]
+vorbis = ["bevy_2fox_audio/vorbis"]
+wav = ["bevy_2fox_audio/wav"]
+
+sdl3_no_default = ["bevy_2fox_sdl3"]
+sdl3 = ["sdl3_no_default"]
 
 [dependencies]
 bevy.workspace = true
-bevy_2fox_async_ecs = { workspace = true, optional = true }
-bevy_2fox_audio = { workspace = true, optional = true }
-bevy_2fox_fixed_interpolation = { workspace = true, optional = true }
-bevy_2fox_pointer_order = { workspace = true, optional = true }
-bevy_2fox_sdl3 = { workspace = true, optional = true }
-bevy_2fox_time_smoothing = { workspace = true, optional = true }
+bevy_2fox_async_ecs = { workspace = true, default-features = false, optional = true }
+bevy_2fox_audio = { workspace = true, default-features = false, optional = true }
+bevy_2fox_fixed_interpolation = { workspace = true, default-features = false, optional = true }
+bevy_2fox_pointer_order = { workspace = true, default-features = false, optional = true }
+bevy_2fox_sdl3 = { workspace = true, default-features = false, optional = true }
+bevy_2fox_time_smoothing = { workspace = true, default-features = false, optional = true }
 
 [lints]
 workspace = true
