@@ -9,7 +9,7 @@ pub struct CollisionStart {
     pub entity: Entity,
     pub other: Entity,
     pub collision_layers: CollisionLayers,
-    pub other_collision_layers: Option<CollisionLayers>,
+    pub other_collision_layers: CollisionLayers,
 }
 
 #[derive(EntityEvent, Debug, Clone, Copy, PartialEq, Eq, Hash)]

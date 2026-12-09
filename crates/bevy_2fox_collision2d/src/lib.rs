@@ -271,7 +271,7 @@ fn update(
                     entity,
                     other,
                     collision_layers: *collision_layers,
-                    other_collision_layers: Some(*other_collision_layers),
+                    other_collision_layers: *other_collision_layers,
                 });
             }
         }
