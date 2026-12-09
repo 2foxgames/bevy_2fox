@@ -103,8 +103,7 @@ fn update(
             continue;
         }
 
-        let cache =
-            collider.get_or_compute_cache(global_transform, settings.scaled_shape_subdivision);
+        let cache = collider.update_cache(global_transform, settings.scaled_shape_subdivision);
         let leaf_index = entity.index_u32();
         bvh.insert(cache.aabb, leaf_index);
         collider.set_bvh_leaf_index(Some(leaf_index));

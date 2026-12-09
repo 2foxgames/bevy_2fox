@@ -74,13 +74,23 @@ impl Collider {
         self.bvh_leaf_index
     }
 
-    pub(super) fn get_or_compute_cache(
+    pub(super) fn update_cache(
         &mut self,
         global_transform: &GlobalTransform,
         default_num_subdivisions: NonZeroU32,
     ) -> &mut ColliderCache {
+        let global_translation = global_transform.translation();
+        let global_rotation = global_transform.rotation();
+        let global_rotation_z = global_rotation.to_euler(EulerRot::XYZ).2;
         let global_scale = global_transform.scale();
+        let pose = Pose2::new(global_translation.xy(), global_rotation_z);
+
         self.set_scale(global_scale.xy());
+
+        if let Some(cache) = &mut self.cache {
+            cache.pose = pose;
+            cache.aabb = cache.scaled_local_aabb.transform_by(&pose);
+        }
 
         self.cache.get_or_insert_with(|| {
             let scaled_shape = if self.scale == Vec2::ONE {
@@ -94,13 +104,7 @@ impl Collider {
                     .map(|s| SharedShape(s.into()))
                     .unwrap_or_else(|| self.shape.clone())
             };
-
             let scaled_local_aabb = scaled_shape.compute_local_aabb();
-
-            let global_translation = global_transform.translation();
-            let global_rotation = global_transform.rotation();
-            let global_rotation_z = global_rotation.to_euler(EulerRot::XYZ).2;
-            let pose = Pose2::new(global_translation.xy(), global_rotation_z);
             let aabb = scaled_local_aabb.transform_by(&pose);
 
             ColliderCache {
