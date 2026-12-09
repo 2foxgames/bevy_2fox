@@ -22,70 +22,83 @@ pub struct CollisionEnd {
 }
 
 #[derive(Component, Debug, Clone)]
-#[require(CollisionLayers::all(), Transform)]
+#[require(ColliderData, CollisionLayers::all(), Transform)]
 pub struct Collider {
-    pub(super) cache: Option<ColliderCache>,
-    shape: SharedShape,
-    scale: Vec2,
-    bvh_leaf_index: Option<u32>,
-    scaled_shape_subdivision: Option<NonZeroU32>,
+    pub shape: SharedShape,
+    pub scaled_shape_subdivision: Option<NonZeroU32>,
 }
 
 impl Collider {
     pub fn new(shape: SharedShape) -> Self {
         Self {
-            cache: None,
             shape,
-            scale: Vec2::ONE,
             scaled_shape_subdivision: None,
+        }
+    }
+}
+
+#[derive(Component, Debug, Clone)]
+pub struct ColliderData {
+    cache: Option<ColliderCache>,
+    shape: Option<SharedShape>,
+    scale: Vec2,
+    pub(super) bvh_leaf_index: Option<u32>,
+    scaled_shape_subdivision: Option<NonZeroU32>,
+}
+
+impl Default for ColliderData {
+    fn default() -> Self {
+        Self {
+            cache: None,
+            shape: None,
+            scale: Vec2::ONE,
             bvh_leaf_index: None,
+            scaled_shape_subdivision: None,
         }
     }
+}
 
-    pub fn set_shape(&mut self, shape: SharedShape) {
-        if !Arc::ptr_eq(&self.shape.0, &shape.0) {
-            self.shape = shape;
-            self.cache = None;
-        }
+impl ColliderData {
+    pub fn cache(&self) -> Option<&ColliderCache> {
+        self.cache.as_ref()
     }
 
-    pub fn shape(&self) -> &SharedShape {
-        &self.shape
-    }
-
-    pub fn with_scaled_shape_subdivision(mut self, num_subdivisions: Option<NonZeroU32>) -> Self {
-        self.scaled_shape_subdivision = num_subdivisions;
-        self
-    }
-
-    pub fn set_scaled_shape_subdivision(&mut self, num_subdivisions: Option<NonZeroU32>) {
-        self.scaled_shape_subdivision = num_subdivisions;
-    }
-
-    pub fn scaled_shape_subdivision(&self) -> Option<NonZeroU32> {
-        self.scaled_shape_subdivision
-    }
-
-    pub(super) fn set_bvh_leaf_index(&mut self, bvh_leaf_index: Option<u32>) {
-        self.bvh_leaf_index = bvh_leaf_index;
-    }
-
-    pub fn bvh_leaf_index(&self) -> Option<u32> {
-        self.bvh_leaf_index
-    }
-
-    pub(super) fn update_cache(
+    pub fn update_cache(
         &mut self,
+        collider: &Collider,
         global_transform: &GlobalTransform,
         default_num_subdivisions: NonZeroU32,
-    ) -> &mut ColliderCache {
+    ) -> &ColliderCache {
+        fn snap(value: f32) -> f32 {
+            const PRECISION: f32 = 1e4;
+            (value * PRECISION).round() / PRECISION
+        }
+
         let global_translation = global_transform.translation();
         let global_rotation = global_transform.rotation();
         let global_rotation_z = global_rotation.to_euler(EulerRot::XYZ).2;
         let global_scale = global_transform.scale();
         let pose = Pose2::new(global_translation.xy(), global_rotation_z);
 
-        self.set_scale(global_scale.xy());
+        if let Some(shape) = &self.shape
+            && !Arc::ptr_eq(&shape.0, &collider.shape.0)
+        {
+            self.shape = Some(collider.shape.clone());
+            self.cache = None;
+        }
+
+        let snapped_scale = Vec2::new(snap(global_scale.x), snap(global_scale.y));
+        if self.scale != snapped_scale {
+            self.scale = snapped_scale;
+            self.cache = None;
+        }
+
+        if self.scaled_shape_subdivision != collider.scaled_shape_subdivision {
+            self.scaled_shape_subdivision = collider.scaled_shape_subdivision;
+            if self.scale != Vec2::ONE {
+                self.cache = None;
+            }
+        }
 
         if let Some(cache) = &mut self.cache {
             cache.pose = pose;
@@ -94,15 +107,16 @@ impl Collider {
 
         self.cache.get_or_insert_with(|| {
             let scaled_shape = if self.scale == Vec2::ONE {
-                self.shape.clone()
+                collider.shape.clone()
             } else {
                 let num_subdivisions = self
                     .scaled_shape_subdivision
                     .unwrap_or(default_num_subdivisions);
-                self.shape
+                collider
+                    .shape
                     .scale_dyn(self.scale, num_subdivisions.get())
                     .map(|s| SharedShape(s.into()))
-                    .unwrap_or_else(|| self.shape.clone())
+                    .unwrap_or_else(|| collider.shape.clone())
             };
             let scaled_local_aabb = scaled_shape.compute_local_aabb();
             let aabb = scaled_local_aabb.transform_by(&pose);
@@ -116,24 +130,13 @@ impl Collider {
         })
     }
 
-    fn set_scale(&mut self, scale: Vec2) {
-        fn snap(value: f32) -> f32 {
-            const PRECISION: f32 = 1e4;
-            (value * PRECISION).round() / PRECISION
-        }
-
-        let snapped_scale = Vec2::new(snap(scale.x), snap(scale.y));
-        if self.scale == scale {
-            return;
-        }
-
-        self.scale = snapped_scale;
-        self.cache = None;
+    pub fn bvh_leaf_index(&self) -> Option<u32> {
+        self.bvh_leaf_index
     }
 }
 
 #[derive(Debug, Clone)]
-pub(super) struct ColliderCache {
+pub struct ColliderCache {
     pub scaled_shape: SharedShape,
     pub scaled_local_aabb: Aabb,
     pub pose: Pose2,

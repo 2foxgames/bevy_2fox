@@ -70,14 +70,21 @@ fn update(
     mut removed_colliders: RemovedComponents<Collider>,
     mut collider_params: ParamSet<(
         Query<
-            (Entity, &mut Collider, &GlobalTransform, &CollisionLayers),
+            (
+                Entity,
+                &mut ColliderData,
+                &Collider,
+                &GlobalTransform,
+                &CollisionLayers,
+            ),
             Or<(
+                Changed<ColliderData>,
                 Changed<Collider>,
                 Changed<GlobalTransform>,
                 Changed<CollisionLayers>,
             )>,
         >,
-        Query<&mut Collider, With<CollisionLayers>>,
+        Query<&mut ColliderData, With<CollisionLayers>>,
     )>,
     collision_layer_query: Query<(Entity, &CollisionLayers), With<Collider>>,
     mut optimization_frames: Local<usize>,
@@ -97,16 +104,22 @@ fn update(
         did_changes = true;
     }
 
-    for (entity, mut collider, global_transform, collision_layers) in collider_params.p0() {
+    for (entity, mut collider_data, collider, global_transform, collision_layers) in
+        collider_params.p0()
+    {
         if collision_layers.is_none() {
             bvh.remove(entity.index_u32());
             continue;
         }
 
-        let cache = collider.update_cache(global_transform, settings.scaled_shape_subdivision);
+        let cache = collider_data.update_cache(
+            collider,
+            global_transform,
+            settings.scaled_shape_subdivision,
+        );
         let leaf_index = entity.index_u32();
         bvh.insert(cache.aabb, leaf_index);
-        collider.set_bvh_leaf_index(Some(leaf_index));
+        collider_data.bvh_leaf_index = Some(leaf_index);
 
         did_changes = true;
     }
@@ -126,15 +139,15 @@ fn update(
         *optimization_frames = 0;
     }
 
-    let colliders = collider_params.p1();
+    let collider_data_query = collider_params.p1();
     for (entity, collision_layers) in collision_layer_query {
         if collision_layers.filters.is_empty() {
             continue;
         }
-        let Ok(collider) = colliders.get(entity) else {
+        let Ok(collider_data) = collider_data_query.get(entity) else {
             continue;
         };
-        let Some(cache) = &collider.cache else {
+        let Some(cache) = collider_data.cache() else {
             continue;
         };
 
@@ -150,10 +163,10 @@ fn update(
             if !collision_layers.interacts_with(*other_collision_layers) {
                 continue;
             }
-            let Ok(other_collider) = colliders.get(other) else {
+            let Ok(other_collider_data) = collider_data_query.get(other) else {
                 continue;
             };
-            let Some(other_cache) = &other_collider.cache else {
+            let Some(other_cache) = other_collider_data.cache() else {
                 continue;
             };
 

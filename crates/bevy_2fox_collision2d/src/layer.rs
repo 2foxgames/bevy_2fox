@@ -17,6 +17,7 @@ impl CollisionLayers {
         }
     }
 
+    /// Not added or removed from the `CollisionWorld`.
     pub fn none() -> Self {
         Self {
             memberships: CollisionMask::empty(),
