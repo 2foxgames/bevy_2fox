@@ -151,9 +151,6 @@ fn update(
 
         let mut collisions = mem::take(&mut collider_data.collisions);
 
-        let collider_data = collider_data_query.get(entity).unwrap();
-        let cache = collider_data.cache().unwrap();
-
         collisions.retain(|other| {
             let other_collision_layers = collision_layer_query.get(*other).map(|(_, cl)| *cl).ok();
 
@@ -167,6 +164,9 @@ fn update(
                 && let Ok(other_collider_data) = collider_data_query.get(*other)
                 && let Some(other_cache) = other_collider_data.cache()
             {
+                let collider_data = collider_data_query.get(entity).unwrap();
+                let cache = collider_data.cache().unwrap();
+
                 intersecting = intersection_test(
                     &cache.pose,
                     cache.scaled_shape.as_ref(),
@@ -192,6 +192,23 @@ fn update(
                     collision_layers: *collision_layers,
                     other_collision_layers,
                 });
+
+                if can_intersect {
+                    let other_can_intersect = other_collision_layers
+                        .map(|other_cl| other_cl.interacts_with(*collision_layers))
+                        .unwrap_or_default();
+                    if other_can_intersect
+                        && let Ok(mut other_collider_data) = collider_data_query.get_mut(*other)
+                        && other_collider_data.collisions.remove(&entity)
+                    {
+                        commands.trigger(CollisionEnd {
+                            entity: *other,
+                            other: entity,
+                            collision_layers: other_collision_layers.unwrap(),
+                            other_collision_layers: Some(*collision_layers),
+                        });
+                    }
+                }
             }
 
             intersecting
