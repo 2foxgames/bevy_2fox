@@ -9,10 +9,13 @@ pub mod time_smoothing;
 
 pub mod prelude {
     pub use super::{
-        TimeSmoothingPlugin,
+        TimeSmoothingPlugin, TimeSmoothingSystems,
         time_smoothing::{DeltaOutlierPolicy, TimeSmoothing, TimeSmoothingConfig},
     };
 }
+
+#[derive(SystemSet, Debug, Default, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct TimeSmoothingSystems;
 
 /// Smooths Bevy's frame delta time.
 ///
@@ -27,7 +30,8 @@ impl Plugin for TimeSmoothingPlugin {
             First,
             (take_time_receiver, update_time_update_strategy)
                 .chain()
-                .before(TimeSystems),
+                .before(TimeSystems)
+                .in_set(TimeSmoothingSystems),
         );
     }
 }

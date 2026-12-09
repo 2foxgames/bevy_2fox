@@ -215,7 +215,7 @@
 
 use bevy::{
     app::{FixedMainScheduleOrder, MainScheduleOrder},
-    ecs::schedule::{ScheduleLabel, SystemSet},
+    ecs::schedule::ScheduleLabel,
     prelude::*,
     tasks::{AsyncComputeTaskPool, Task},
 };

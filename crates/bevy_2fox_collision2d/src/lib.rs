@@ -1,0 +1,204 @@
+use crate::prelude::*;
+use bevy::{
+    ecs::entity::{Entities, EntityIndex},
+    prelude::*,
+};
+use parry2d::query::{ShapeIntersection, intersection_test};
+use std::num::NonZeroU32;
+
+pub use parry2d;
+
+pub mod collider;
+pub mod layer;
+#[cfg(feature = "debug")]
+pub mod render;
+pub mod world;
+
+pub mod prelude {
+    pub use super::{CollisionPlugin, collider::*, layer::*, world::*};
+    pub use bevy::math::{IVec2, Vec2};
+    pub use parry2d::{
+        math::{Pose2, Rot2},
+        shape::SharedShape,
+    };
+
+    #[cfg(feature = "debug")]
+    pub use super::render::*;
+}
+
+#[derive(SystemSet, Debug, Default, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct CollisionSystems;
+
+pub struct CollisionPlugin {
+    pub scaled_shape_subdivision: NonZeroU32,
+}
+
+impl Default for CollisionPlugin {
+    fn default() -> Self {
+        Self {
+            scaled_shape_subdivision: NonZeroU32::new(10).unwrap(),
+        }
+    }
+}
+
+impl Plugin for CollisionPlugin {
+    fn build(&self, app: &mut App) {
+        app.insert_resource(CollisionSettings {
+            scaled_shape_subdivision: self.scaled_shape_subdivision,
+        })
+        .insert_resource(CollisionWorld::new())
+        .add_systems(FixedPostUpdate, update.in_set(CollisionSystems));
+    }
+}
+
+#[derive(Resource)]
+pub struct CollisionSettings {
+    scaled_shape_subdivision: NonZeroU32,
+}
+
+impl CollisionSettings {
+    pub fn scaled_shape_subdivision(&self) -> NonZeroU32 {
+        self.scaled_shape_subdivision
+    }
+}
+
+#[allow(clippy::type_complexity, clippy::too_many_arguments)]
+fn update(
+    entities: &Entities,
+    mut collision_world: ResMut<CollisionWorld>,
+    settings: Res<CollisionSettings>,
+    mut removed_colliders: RemovedComponents<Collider>,
+    mut collider_params: ParamSet<(
+        Query<
+            (Entity, &mut Collider, &GlobalTransform, &CollisionLayers),
+            Or<(
+                Changed<Collider>,
+                Changed<GlobalTransform>,
+                Changed<CollisionLayers>,
+            )>,
+        >,
+        Query<&mut Collider, With<CollisionLayers>>,
+    )>,
+    collision_layer_query: Query<(Entity, &CollisionLayers), With<Collider>>,
+    mut optimization_frames: Local<usize>,
+    mut commands: Commands,
+) {
+    let mut did_changes = false;
+
+    let CollisionWorld {
+        ref mut bvh_workspace,
+        ref mut bvh,
+        optimize_incremental,
+        ..
+    } = *collision_world;
+
+    for entity in removed_colliders.read() {
+        bvh.remove(entity.index_u32());
+        did_changes = true;
+    }
+
+    for (entity, mut collider, global_transform, collision_layers) in collider_params.p0() {
+        if collision_layers.is_none() {
+            bvh.remove(entity.index_u32());
+            continue;
+        }
+
+        let cache =
+            collider.get_or_compute_cache(global_transform, settings.scaled_shape_subdivision);
+        let leaf_index = entity.index_u32();
+        bvh.insert(cache.aabb, leaf_index);
+        collider.set_bvh_leaf_index(Some(leaf_index));
+
+        did_changes = true;
+    }
+
+    if !did_changes {
+        return;
+    }
+
+    *optimization_frames += 1;
+
+    bvh.refit(bvh_workspace);
+
+    if *optimization_frames >= optimize_incremental {
+        if optimize_incremental > 0 {
+            bvh.optimize_incremental(bvh_workspace);
+        }
+        *optimization_frames = 0;
+    }
+
+    let colliders = collider_params.p1();
+    for (entity, collision_layers) in collision_layer_query {
+        if collision_layers.filters.is_empty() {
+            continue;
+        }
+        let Ok(collider) = colliders.get(entity) else {
+            continue;
+        };
+        let Some(cache) = &collider.cache else {
+            continue;
+        };
+
+        let mut i = 0;
+        for leaf_id in bvh.intersect_aabb(&cache.aabb) {
+            let Some(entity_index) = EntityIndex::from_raw_u32(leaf_id) else {
+                continue;
+            };
+            let other = entities.resolve_from_index(entity_index);
+            let Ok((_, other_collision_layers)) = collision_layer_query.get(other) else {
+                continue;
+            };
+            if !collision_layers.interacts_with(*other_collision_layers) {
+                continue;
+            }
+            let Ok(other_collider) = colliders.get(other) else {
+                continue;
+            };
+            let Some(other_cache) = &other_collider.cache else {
+                continue;
+            };
+
+            let intersecting = intersection_test(
+                &cache.pose,
+                cache.scaled_shape.as_ref(),
+                &other_cache.pose,
+                other_cache.scaled_shape.as_ref(),
+            )
+            .map(|shape_intersection| {
+                let ShapeIntersection {
+                    intersecting,
+                    subshape1: _,
+                    subshape2: _,
+                } = shape_intersection;
+
+                intersecting
+            })
+            .unwrap_or_default();
+
+            if intersecting {
+                commands.trigger(CollisionStart {
+                    entity,
+                    other,
+                    collision_layers: *collision_layers,
+                    other_collision_layers: *other_collision_layers,
+                });
+                i += 1;
+            } else {
+                commands.trigger(CollisionEnd {
+                    entity,
+                    other,
+                    collision_layers: *collision_layers,
+                    other_collision_layers: *other_collision_layers,
+                });
+            }
+        }
+        if i == 0 {
+            commands.trigger(CollisionEnd {
+                entity,
+                other: entity,
+                collision_layers: *collision_layers,
+                other_collision_layers: *collision_layers,
+            });
+        }
+    }
+}

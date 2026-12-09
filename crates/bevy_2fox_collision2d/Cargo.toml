@@ -1,0 +1,23 @@
+[package]
+name = "bevy_2fox_collision2d"
+version = "0.1.0"
+edition = "2024"
+
+[features]
+debug = []
+
+[dependencies]
+bevy.workspace = true
+bitflags.workspace = true
+parry2d.workspace = true
+
+[lints]
+workspace = true
+
+[dev-dependencies]
+bevy = { workspace = true, features = ["2d"] }
+bevy_2fox_fixed_interpolation.workspace = true
+bevy_2fox_time_smoothing.workspace = true
+
+[[example]]
+name = "hello_world"

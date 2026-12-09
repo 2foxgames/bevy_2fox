@@ -36,6 +36,7 @@ mod monitors;
 mod runner;
 mod windows;
 
+#[derive(Default)]
 pub struct Sdl3Plugin;
 
 impl Plugin for Sdl3Plugin {
