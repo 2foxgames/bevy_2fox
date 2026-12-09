@@ -89,15 +89,6 @@ impl RenderCollider {
             },
         );
 
-        if !self.rotation_disabled {
-            let half_extents = cache.scaled_local_aabb.half_extents();
-            gizmos.arrow_2d(
-                isometry2d.translation,
-                isometry2d * Vec2::new(0.0, half_extents.y * 0.8),
-                self.rotation_color,
-            );
-        }
-
         if !self.collider_disabled {
             match shape.as_typed_shape() {
                 TypedShape::Ball(s) => {
@@ -119,6 +110,10 @@ impl RenderCollider {
                 TypedShape::Triangle(s) => {
                     gizmos
                         .lineloop_2d([s.a, s.b, s.c].map(|v| isometry2d * v), self.collider_color);
+                }
+                TypedShape::Voxels(s) => {
+                    let (vertices, indices) = s.to_polyline();
+                    draw_polyline(gizmos, &vertices, &indices, isometry2d, self.collider_color)
                 }
                 _ => (),
                 /*
@@ -185,13 +180,32 @@ impl RenderCollider {
                             let vtx = s.to_polyline(self.style.border_subdivisions);
                             backend.draw_line_strip(object, &vtx, pos, Vector::splat(1.0), color, true)
                         }
-                        TypedShape::Voxels(s) => {
-                            let (vtx, idx) = s.to_polyline();
-                            backend.draw_polyline(object, &vtx, &idx, pos, Vector::splat(1.0), color)
-                        }
                         TypedShape::Custom(_) => {}
                 */
             }
         }
+
+        if !self.rotation_disabled {
+            let half_extents = cache.scaled_local_aabb.half_extents();
+            gizmos.arrow_2d(
+                isometry2d.translation,
+                isometry2d * Vec2::new(0.0, half_extents.y * 0.8),
+                self.rotation_color,
+            );
+        }
+    }
+}
+
+fn draw_polyline(
+    gizmos: &mut Gizmos,
+    vertices: &[Vec2],
+    indices: &[[u32; 2]],
+    isometry2d: Isometry2d,
+    color: impl Into<Color> + Copy,
+) {
+    for i in indices {
+        let a = isometry2d * vertices[i[0] as usize];
+        let b = isometry2d * vertices[i[1] as usize];
+        gizmos.line_2d(a, b, color);
     }
 }

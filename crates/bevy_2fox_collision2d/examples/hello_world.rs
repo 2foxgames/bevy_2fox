@@ -1,4 +1,4 @@
-use bevy::prelude::*;
+use bevy::{asset::RenderAssetUsages, prelude::*, render::render_resource::PrimitiveTopology};
 use bevy_2fox_collision2d::prelude::*;
 use bevy_2fox_fixed_interpolation::prelude::*;
 use bevy_2fox_time_smoothing::prelude::*;
@@ -42,6 +42,37 @@ fn startup(
     //    CollisionLayers::memberships_only(CollisionMask::LAYER_1),
     //    Transform::from_xyz(0.0, -100.0, -1.0),
     //));
+    let voxel_size = Vec2::new(8.0, 16.0);
+    let mut voxels = Vec::new();
+    let mut voxel_vertices = Vec::new();
+    for x in -4_i32..=4 {
+        for y in -4_i32..=4 {
+            if x.abs() == 4 || y.abs() == 4 || (x + y) % 2 == 0 {
+                voxels.push(IVec2::new(x, y));
+
+                let t = voxel_size * Vec2::new(x as f32, y as f32);
+                let top_left = (t + (voxel_size * Vec2::new(0.0, 1.0))).extend(0.0);
+                let top_right = (t + (voxel_size * Vec2::splat(1.0))).extend(0.0);
+                let bottom_right = (t + (voxel_size * Vec2::new(1.0, 0.0))).extend(0.0);
+                let bottom_left = t.extend(0.0);
+                voxel_vertices.extend([
+                    top_left,
+                    top_right,
+                    bottom_right,
+                    bottom_right,
+                    bottom_left,
+                    top_left,
+                ]);
+            }
+        }
+    }
+    let voxel_mesh = Mesh::new(
+        PrimitiveTopology::TriangleList,
+        RenderAssetUsages::MAIN_WORLD | RenderAssetUsages::RENDER_WORLD,
+    )
+    // No indices because this is just a test.
+    .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, voxel_vertices);
+
     let shapes = [
         (SharedShape::ball(50.0), meshes.add(Circle::new(50.0))),
         (
@@ -70,6 +101,10 @@ fn startup(
                 Vec2::new(-50.0, -50.0),
                 Vec2::new(50.0, -50.0),
             )),
+        ),
+        (
+            SharedShape::voxels(voxel_size, &voxels),
+            meshes.add(voxel_mesh),
         ),
         //meshes.add(CircularSector::new(50.0, 1.0)),
         //meshes.add(CircularSegment::new(50.0, 1.25)),
