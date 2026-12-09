@@ -13,8 +13,8 @@ pub use parry2d;
 
 pub mod collider;
 pub mod layer;
-#[cfg(feature = "debug")]
-pub mod render;
+#[cfg(feature = "render_collider")]
+pub mod render_collider;
 pub mod world;
 
 pub mod prelude {
@@ -25,8 +25,8 @@ pub mod prelude {
         shape::SharedShape,
     };
 
-    #[cfg(feature = "debug")]
-    pub use super::render::*;
+    #[cfg(feature = "render_collider")]
+    pub use super::render_collider::*;
 }
 
 #[derive(SystemSet, Debug, Default, Clone, Copy, PartialEq, Eq, Hash)]
@@ -83,14 +83,14 @@ fn update(
                 Entity,
                 &mut ColliderData,
                 &Collider,
-                &GlobalTransform,
                 &CollisionLayers,
+                &GlobalTransform,
             ),
             Or<(
                 Changed<ColliderData>,
                 Changed<Collider>,
-                Changed<GlobalTransform>,
                 Changed<CollisionLayers>,
+                Changed<GlobalTransform>,
             )>,
         >,
         Query<&mut ColliderData, With<CollisionLayers>>,
@@ -113,7 +113,7 @@ fn update(
         did_changes = true;
     }
 
-    for (entity, mut collider_data, collider, global_transform, collision_layers) in
+    for (entity, mut collider_data, collider, collision_layers, global_transform) in
         collider_params.p0()
     {
         if collision_layers.is_none() {

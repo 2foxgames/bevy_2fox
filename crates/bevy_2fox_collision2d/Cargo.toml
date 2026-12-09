@@ -4,7 +4,7 @@ version = "0.1.0"
 edition = "2024"
 
 [features]
-debug = []
+render_collider = ["bevy/bevy_gizmos", "bevy/bevy_gizmos_render"]
 
 [dependencies]
 bevy.workspace = true

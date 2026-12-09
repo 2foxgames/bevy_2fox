@@ -10,6 +10,8 @@ fn main() {
             TimeSmoothingPlugin::default(),
             TransformFixedInterpolationPlugin::default(),
             CollisionPlugin::default(),
+            #[cfg(feature = "render_collider")]
+            RenderColliderPlugin::default(),
         ))
         .add_systems(Startup, startup)
         .add_systems(FixedUpdate, update)
