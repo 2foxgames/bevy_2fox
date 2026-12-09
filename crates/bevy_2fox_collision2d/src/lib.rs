@@ -4,7 +4,7 @@ use bevy::{
     prelude::*,
 };
 use parry2d::query::{ShapeIntersection, intersection_test};
-use std::num::NonZeroU32;
+use std::{mem, num::NonZeroU32};
 
 pub use parry2d;
 
@@ -139,20 +139,84 @@ fn update(
         *optimization_frames = 0;
     }
 
-    let collider_data_query = collider_params.p1();
+    let mut collider_data_query = collider_params.p1();
+
+    for (entity, collision_layers) in collision_layer_query {
+        let Ok(mut collider_data) = collider_data_query.get_mut(entity) else {
+            continue;
+        };
+        if collider_data.cache().is_none() || collider_data.collisions.is_empty() {
+            continue;
+        }
+
+        let mut collisions = mem::take(&mut collider_data.collisions);
+
+        let collider_data = collider_data_query.get(entity).unwrap();
+        let cache = collider_data.cache().unwrap();
+
+        collisions.retain(|other| {
+            let other_collision_layers = collision_layer_query.get(*other).map(|(_, cl)| *cl).ok();
+
+            let mut intersecting = false;
+
+            let can_intersect = other_collision_layers
+                .map(|other_cl| collision_layers.interacts_with(other_cl))
+                .unwrap_or_default();
+            if can_intersect
+                && !intersecting
+                && let Ok(other_collider_data) = collider_data_query.get(*other)
+                && let Some(other_cache) = other_collider_data.cache()
+            {
+                intersecting = intersection_test(
+                    &cache.pose,
+                    cache.scaled_shape.as_ref(),
+                    &other_cache.pose,
+                    other_cache.scaled_shape.as_ref(),
+                )
+                .map(|shape_intersection| {
+                    let ShapeIntersection {
+                        intersecting,
+                        subshape1: _,
+                        subshape2: _,
+                    } = shape_intersection;
+
+                    intersecting
+                })
+                .unwrap_or_default();
+            }
+
+            if !intersecting {
+                commands.trigger(CollisionEnd {
+                    entity,
+                    other: *other,
+                    collision_layers: *collision_layers,
+                    other_collision_layers,
+                });
+            }
+
+            intersecting
+        });
+
+        let mut collider_data = collider_data_query.get_mut(entity).unwrap();
+        collider_data.collisions = collisions;
+    }
+
     for (entity, collision_layers) in collision_layer_query {
         if collision_layers.filters.is_empty() {
             continue;
         }
-        let Ok(collider_data) = collider_data_query.get(entity) else {
-            continue;
-        };
-        let Some(cache) = collider_data.cache() else {
-            continue;
+        let aabb = {
+            let Ok(collider_data) = collider_data_query.get(entity) else {
+                continue;
+            };
+            let Some(cache) = collider_data.cache() else {
+                continue;
+            };
+
+            cache.aabb
         };
 
-        let mut i = 0;
-        for leaf_id in bvh.intersect_aabb(&cache.aabb) {
+        for leaf_id in bvh.intersect_aabb(&aabb) {
             let Some(entity_index) = EntityIndex::from_raw_u32(leaf_id) else {
                 continue;
             };
@@ -163,54 +227,53 @@ fn update(
             if !collision_layers.interacts_with(*other_collision_layers) {
                 continue;
             }
+
+            let collider_data = collider_data_query.get(entity).unwrap();
+            if collider_data.collisions.contains(&other) {
+                continue;
+            }
+
             let Ok(other_collider_data) = collider_data_query.get(other) else {
                 continue;
             };
-            let Some(other_cache) = other_collider_data.cache() else {
-                continue;
-            };
 
-            let intersecting = intersection_test(
-                &cache.pose,
-                cache.scaled_shape.as_ref(),
-                &other_cache.pose,
-                other_cache.scaled_shape.as_ref(),
-            )
-            .map(|shape_intersection| {
-                let ShapeIntersection {
-                    intersecting,
-                    subshape1: _,
-                    subshape2: _,
-                } = shape_intersection;
+            let mut intersecting = other_collider_data.collisions.contains(&entity);
 
-                intersecting
-            })
-            .unwrap_or_default();
+            if !intersecting {
+                let Some(other_cache) = other_collider_data.cache() else {
+                    continue;
+                };
+
+                let cache = collider_data.cache().unwrap();
+
+                intersecting = intersection_test(
+                    &cache.pose,
+                    cache.scaled_shape.as_ref(),
+                    &other_cache.pose,
+                    other_cache.scaled_shape.as_ref(),
+                )
+                .map(|shape_intersection| {
+                    let ShapeIntersection {
+                        intersecting,
+                        subshape1: _,
+                        subshape2: _,
+                    } = shape_intersection;
+
+                    intersecting
+                })
+                .unwrap_or_default();
+            }
 
             if intersecting {
+                let mut collider_data = collider_data_query.get_mut(entity).unwrap();
+                collider_data.collisions.insert(other);
                 commands.trigger(CollisionStart {
                     entity,
                     other,
                     collision_layers: *collision_layers,
-                    other_collision_layers: *other_collision_layers,
-                });
-                i += 1;
-            } else {
-                commands.trigger(CollisionEnd {
-                    entity,
-                    other,
-                    collision_layers: *collision_layers,
-                    other_collision_layers: *other_collision_layers,
+                    other_collision_layers: Some(*other_collision_layers),
                 });
             }
-        }
-        if i == 0 {
-            commands.trigger(CollisionEnd {
-                entity,
-                other: entity,
-                collision_layers: *collision_layers,
-                other_collision_layers: *collision_layers,
-            });
         }
     }
 }

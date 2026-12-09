@@ -1,5 +1,5 @@
 use crate::prelude::*;
-use bevy::prelude::*;
+use bevy::{ecs::entity::EntityHashSet, prelude::*};
 use parry2d::bounding_volume::Aabb;
 use std::{num::NonZeroU32, sync::Arc};
 
@@ -9,7 +9,7 @@ pub struct CollisionStart {
     pub entity: Entity,
     pub other: Entity,
     pub collision_layers: CollisionLayers,
-    pub other_collision_layers: CollisionLayers,
+    pub other_collision_layers: Option<CollisionLayers>,
 }
 
 #[derive(EntityEvent, Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -18,7 +18,7 @@ pub struct CollisionEnd {
     pub entity: Entity,
     pub other: Entity,
     pub collision_layers: CollisionLayers,
-    pub other_collision_layers: CollisionLayers,
+    pub other_collision_layers: Option<CollisionLayers>,
 }
 
 #[derive(Component, Debug, Clone)]
@@ -40,6 +40,7 @@ impl Collider {
 #[derive(Component, Debug, Clone)]
 pub struct ColliderData {
     cache: Option<ColliderCache>,
+    pub(super) collisions: EntityHashSet,
     shape: Option<SharedShape>,
     scale: Vec2,
     pub(super) bvh_leaf_index: Option<u32>,
@@ -50,6 +51,7 @@ impl Default for ColliderData {
     fn default() -> Self {
         Self {
             cache: None,
+            collisions: EntityHashSet::default(),
             shape: None,
             scale: Vec2::ONE,
             bvh_leaf_index: None,
@@ -61,6 +63,10 @@ impl Default for ColliderData {
 impl ColliderData {
     pub fn cache(&self) -> Option<&ColliderCache> {
         self.cache.as_ref()
+    }
+
+    pub fn collisions(&self) -> &EntityHashSet {
+        &self.collisions
     }
 
     pub fn update_cache(
