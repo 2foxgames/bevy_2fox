@@ -9,14 +9,6 @@ pub struct CollisionWorld {
 }
 
 impl CollisionWorld {
-    pub(super) fn new() -> Self {
-        Self {
-            bvh_workspace: BvhWorkspace::default(),
-            bvh: Bvh::default(),
-            optimize_incremental: 5,
-        }
-    }
-
     pub fn set_optimize_incremental(&mut self, optimize_incremental: usize) {
         self.optimize_incremental = optimize_incremental;
     }

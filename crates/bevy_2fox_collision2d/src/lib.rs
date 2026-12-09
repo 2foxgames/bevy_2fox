@@ -3,7 +3,10 @@ use bevy::{
     ecs::entity::{Entities, EntityIndex},
     prelude::*,
 };
-use parry2d::query::{ShapeIntersection, intersection_test};
+use parry2d::{
+    partitioning::{Bvh, BvhWorkspace},
+    query::{ShapeIntersection, intersection_test},
+};
 use std::{mem, num::NonZeroU32};
 
 pub use parry2d;
@@ -30,12 +33,14 @@ pub mod prelude {
 pub struct CollisionSystems;
 
 pub struct CollisionPlugin {
+    pub optimize_incremental: usize,
     pub scaled_shape_subdivision: NonZeroU32,
 }
 
 impl Default for CollisionPlugin {
     fn default() -> Self {
         Self {
+            optimize_incremental: 4,
             scaled_shape_subdivision: NonZeroU32::new(10).unwrap(),
         }
     }
@@ -46,7 +51,11 @@ impl Plugin for CollisionPlugin {
         app.insert_resource(CollisionSettings {
             scaled_shape_subdivision: self.scaled_shape_subdivision,
         })
-        .insert_resource(CollisionWorld::new())
+        .insert_resource(CollisionWorld {
+            bvh_workspace: BvhWorkspace::default(),
+            bvh: Bvh::default(),
+            optimize_incremental: self.optimize_incremental,
+        })
         .add_systems(FixedPostUpdate, update.in_set(CollisionSystems));
     }
 }
