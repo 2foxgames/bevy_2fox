@@ -3,6 +3,10 @@ use bevy_2fox_collision2d::prelude::*;
 use bevy_2fox_fixed_interpolation::prelude::*;
 use bevy_2fox_time_smoothing::prelude::*;
 
+const X_EXTENT: f32 = 1000.0;
+const Y_EXTENT: f32 = 150.0;
+const THICKNESS: f32 = 5.0;
+
 fn main() {
     App::new()
         .add_plugins((
@@ -13,42 +17,170 @@ fn main() {
             #[cfg(feature = "render_collider")]
             RenderColliderPlugin::default(),
         ))
+        .add_observer(on_collision_start)
+        .add_observer(on_collision_end)
         .add_systems(Startup, startup)
-        .add_systems(FixedUpdate, update)
+        .add_systems(FixedUpdate, rotate)
         .run();
 }
 
-#[derive(Component)]
-struct Cuboid;
-
-fn startup(mut commands: Commands) {
+fn startup(
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut materials: ResMut<Assets<ColorMaterial>>,
+    mut commands: Commands,
+) {
     commands.spawn(Camera2d);
-    commands
-        .spawn((
-            Cuboid,
-            Sprite::sized(Vec2::new(200.0, 50.0)),
-            Collider::new(SharedShape::cuboid(100.0, 25.0)),
-            CollisionLayers::none().filters(CollisionMask::LAYER_1),
+    //commands
+    //    .spawn((
+    //        Sprite::sized(Vec2::new(200.0, 50.0)),
+    //        Collider::new(SharedShape::cuboid(100.0, 25.0)),
+    //        RotateZ,
+    //    ));
+    //commands.spawn((
+    //    Sprite::sized(Vec2::new(1000.0, 50.0)),
+    //    Collider::new(SharedShape::cuboid(500.0, 25.0)),
+    //    CollisionLayers::memberships_only(CollisionMask::LAYER_1),
+    //    Transform::from_xyz(0.0, -100.0, -1.0),
+    //));
+    let shapes = [
+        (SharedShape::ball(50.0), meshes.add(Circle::new(50.0))),
+        (
+            SharedShape::cuboid(25.0, 50.0),
+            meshes.add(Rectangle::new(50.0, 100.0)),
+        ),
+        (
+            SharedShape::capsule_y(25.0, 25.0),
+            meshes.add(Capsule2d::new(25.0, 50.0)),
+        ),
+        (
+            SharedShape::segment(Vec2::new(-50.0, 50.0), Vec2::new(50.0, -50.0)),
+            meshes.add(Segment2d::new(
+                Vec2::new(-50.0, 50.0),
+                Vec2::new(50.0, -50.0),
+            )),
+        ),
+        (
+            SharedShape::triangle(
+                Vec2::Y * 50.0,
+                Vec2::new(-50.0, -50.0),
+                Vec2::new(50.0, -50.0),
+            ),
+            meshes.add(Triangle2d::new(
+                Vec2::Y * 50.0,
+                Vec2::new(-50.0, -50.0),
+                Vec2::new(50.0, -50.0),
+            )),
+        ),
+        //meshes.add(CircularSector::new(50.0, 1.0)),
+        //meshes.add(CircularSegment::new(50.0, 1.25)),
+        //meshes.add(Ellipse::new(25.0, 50.0)),
+        //meshes.add(Annulus::new(25.0, 50.0)),
+        //meshes.add(Rhombus::new(75.0, 100.0)),
+        //meshes.add(RegularPolygon::new(50.0, 6)),
+        //meshes.add(Polyline2d::new(vec![
+        //    Vec2::new(-50.0, 50.0),
+        //    Vec2::new(0.0, -50.0),
+        //    Vec2::new(50.0, 50.0),
+        //])),
+    ];
+    let num_shapes = shapes.len();
+
+    for (i, (shape, mesh)) in shapes.into_iter().enumerate() {
+        commands.spawn((
+            Mesh2d(mesh),
+            MeshMaterial2d(materials.add(Color::BLACK)),
+            Collider::new(shape),
+            CollisionLayers::filters_only(CollisionMask::LAYER_1),
             TransformFixedInterpolation::default(),
-        ))
-        .observe(
-            |_: On<CollisionStart>, mut sprite: Single<&mut Sprite, With<Cuboid>>| {
-                sprite.color = LinearRgba::RED.into();
-            },
-        )
-        .observe(
-            |_: On<CollisionEnd>, mut sprite: Single<&mut Sprite, With<Cuboid>>| {
-                sprite.color = LinearRgba::GREEN.into();
-            },
-        );
-    commands.spawn((
-        Sprite::sized(Vec2::new(1000.0, 50.0)),
-        Collider::new(SharedShape::cuboid(500.0, 25.0)),
-        CollisionLayers::memberships_only(CollisionMask::LAYER_1),
-        Transform::from_xyz(0.0, -100.0, -1.0),
-    ));
+            Transform::from_xyz(
+                // Distribute shapes from -X_EXTENT/2 to +X_EXTENT/2.
+                -X_EXTENT / 2. + i as f32 / (num_shapes - 1) as f32 * X_EXTENT,
+                Y_EXTENT / 2.,
+                0.0,
+            ),
+        ));
+    }
+
+    let rings = [
+        meshes.add(Circle::new(50.0).to_ring(THICKNESS)),
+        // this visually produces an arc segment but this is not technically accurate
+        meshes.add(Ring::new(
+            CircularSector::new(50.0, 1.0),
+            CircularSector::new(45.0, 1.0),
+        )),
+        meshes.add(CircularSegment::new(50.0, 1.25).to_ring(THICKNESS)),
+        meshes.add({
+            // This is an approximation; Ellipse does not implement Inset as concentric ellipses do not have parallel curves
+            let outer = Ellipse::new(25.0, 50.0);
+            let mut inner = outer;
+            inner.half_size -= Vec2::splat(THICKNESS);
+            Ring::new(outer, inner)
+        }),
+        // this is equivalent to the Annulus::new(25.0, 50.0) above
+        meshes.add(Ring::new(Circle::new(50.0), Circle::new(25.0))),
+        meshes.add(Capsule2d::new(25.0, 50.0).to_ring(THICKNESS)),
+        meshes.add(Rhombus::new(75.0, 100.0).to_ring(THICKNESS)),
+        meshes.add(Rectangle::new(50.0, 100.0).to_ring(THICKNESS)),
+        meshes.add(RegularPolygon::new(50.0, 6).to_ring(THICKNESS)),
+        meshes.add(
+            Triangle2d::new(
+                Vec2::Y * 50.0,
+                Vec2::new(-50.0, -50.0),
+                Vec2::new(50.0, -50.0),
+            )
+            .to_ring(THICKNESS),
+        ),
+    ];
+    // Allow for 2 empty spaces
+    let num_rings = rings.len() + 2;
+
+    for (i, shape) in rings.into_iter().enumerate() {
+        // Distribute colors evenly across the rainbow.
+        let color = Color::hsl(360. * i as f32 / num_rings as f32, 0.95, 0.7);
+
+        commands.spawn((
+            Mesh2d(shape),
+            MeshMaterial2d(materials.add(color)),
+            Transform::from_xyz(
+                // Distribute shapes from -X_EXTENT/2 to +X_EXTENT/2.
+                -X_EXTENT / 2. + i as f32 / (num_rings - 1) as f32 * X_EXTENT,
+                -Y_EXTENT / 2.,
+                0.0,
+            ),
+        ));
+    }
 }
 
-fn update(mut transform: Single<&mut Transform, With<Cuboid>>) {
-    transform.rotate_z(-0.05);
+fn on_collision_start(
+    on: On<CollisionStart>,
+    mut materials: ResMut<Assets<ColorMaterial>>,
+    material_hanles: Query<&MeshMaterial2d<ColorMaterial>>,
+) {
+    let Ok(material_handle) = material_hanles.get(on.event_target()) else {
+        return;
+    };
+    let Some(mut material) = materials.get_mut(material_handle) else {
+        return;
+    };
+    material.color = Color::WHITE;
+}
+
+fn on_collision_end(
+    on: On<CollisionEnd>,
+    mut materials: ResMut<Assets<ColorMaterial>>,
+    material_hanles: Query<&MeshMaterial2d<ColorMaterial>>,
+) {
+    let Ok(material_handle) = material_hanles.get(on.event_target()) else {
+        return;
+    };
+    let Some(mut material) = materials.get_mut(material_handle) else {
+        return;
+    };
+    material.color = Color::BLACK;
+}
+
+fn rotate(transforms: Query<&mut Transform, With<Mesh2d>>) {
+    for mut transform in transforms {
+        transform.rotate_z(-0.025);
+    }
 }

@@ -60,17 +60,6 @@ impl Plugin for CollisionPlugin {
     }
 }
 
-#[derive(Resource)]
-pub struct CollisionSettings {
-    scaled_shape_subdivision: NonZeroU32,
-}
-
-impl CollisionSettings {
-    pub fn scaled_shape_subdivision(&self) -> NonZeroU32 {
-        self.scaled_shape_subdivision
-    }
-}
-
 #[allow(clippy::type_complexity, clippy::too_many_arguments)]
 fn update(
     entities: &Entities,
@@ -301,5 +290,16 @@ fn update(
                 });
             }
         }
+    }
+}
+
+#[derive(Resource)]
+pub struct CollisionSettings {
+    scaled_shape_subdivision: NonZeroU32,
+}
+
+impl CollisionSettings {
+    pub fn scaled_shape_subdivision(&self) -> NonZeroU32 {
+        self.scaled_shape_subdivision
     }
 }
