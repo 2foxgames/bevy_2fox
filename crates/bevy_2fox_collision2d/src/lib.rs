@@ -60,7 +60,7 @@ impl Plugin for CollisionPlugin {
     }
 }
 
-#[allow(clippy::type_complexity, clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
 fn update(
     entities: &Entities,
     mut collision_world: ResMut<CollisionWorld>,
@@ -72,7 +72,7 @@ fn update(
                 Entity,
                 &mut ColliderData,
                 &Collider,
-                &CollisionLayers,
+                Ref<CollisionLayers>,
                 &GlobalTransform,
             ),
             Or<(
@@ -106,7 +106,14 @@ fn update(
         collider_params.p0()
     {
         if collision_layers.is_none() {
-            bvh.remove(entity.index_u32());
+            if collision_layers.is_changed() {
+                let leaf_index = entity.index_u32();
+                let exists_in_bvh = bvh.leaf_node(leaf_index).is_some();
+                if exists_in_bvh {
+                    bvh.remove(leaf_index);
+                    did_changes = true;
+                }
+            }
             continue;
         }
 
