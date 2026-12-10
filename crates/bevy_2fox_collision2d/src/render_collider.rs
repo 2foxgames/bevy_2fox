@@ -115,21 +115,20 @@ impl RenderCollider {
                     let (vertices, indices) = s.to_polyline();
                     draw_polyline(gizmos, &vertices, &indices, isometry2d, self.collider_color)
                 }
+                //TypedShape::TriMesh(s) => {
+                //    for tri in s.triangles() {
+                //        self.render_shape(object, backend, &tri, pos, color)
+                //    }
+                //}
+                TypedShape::Polyline(s) => draw_polyline(
+                    gizmos,
+                    s.vertices(),
+                    s.indices(),
+                    isometry2d,
+                    self.collider_color,
+                ),
                 _ => (),
                 /*
-                        TypedShape::TriMesh(s) => {
-                            for tri in s.triangles() {
-                                self.render_shape(object, backend, &tri, pos, color)
-                            }
-                        }
-                        TypedShape::Polyline(s) => backend.draw_polyline(
-                            object,
-                            s.vertices(),
-                            s.indices(),
-                            pos,
-                            Vector::splat(1.0),
-                            color,
-                        ),
                         TypedShape::HalfSpace(s) => {
                             let basis = s.normal.orthonormal_basis()[0];
                             let a = Vector::from(basis) * 10_000.0;

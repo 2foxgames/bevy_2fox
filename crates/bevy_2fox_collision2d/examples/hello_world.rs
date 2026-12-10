@@ -106,17 +106,27 @@ fn startup(
             SharedShape::voxels(voxel_size, &voxels),
             meshes.add(voxel_mesh),
         ),
+        (
+            SharedShape::polyline(
+                vec![
+                    Vec2::new(-50.0, 50.0),
+                    Vec2::new(0.0, -50.0),
+                    Vec2::new(50.0, 50.0),
+                ],
+                None,
+            ),
+            meshes.add(Polyline2d::new(vec![
+                Vec2::new(-50.0, 50.0),
+                Vec2::new(0.0, -50.0),
+                Vec2::new(50.0, 50.0),
+            ])),
+        ),
         //meshes.add(CircularSector::new(50.0, 1.0)),
         //meshes.add(CircularSegment::new(50.0, 1.25)),
         //meshes.add(Ellipse::new(25.0, 50.0)),
         //meshes.add(Annulus::new(25.0, 50.0)),
         //meshes.add(Rhombus::new(75.0, 100.0)),
         //meshes.add(RegularPolygon::new(50.0, 6)),
-        //meshes.add(Polyline2d::new(vec![
-        //    Vec2::new(-50.0, 50.0),
-        //    Vec2::new(0.0, -50.0),
-        //    Vec2::new(50.0, 50.0),
-        //])),
     ];
     let num_shapes = shapes.len();
 
