@@ -1,4 +1,7 @@
-use bevy::{asset::RenderAssetUsages, prelude::*, render::render_resource::PrimitiveTopology};
+use bevy::{
+    asset::RenderAssetUsages, prelude::*, render::render_resource::PrimitiveTopology,
+    sprite::Anchor,
+};
 use bevy_2fox_collision2d::prelude::*;
 use bevy_2fox_fixed_interpolation::prelude::*;
 use bevy_2fox_time_smoothing::prelude::*;
@@ -20,6 +23,7 @@ fn main() {
         .add_observer(on_collision_start)
         .add_observer(on_collision_end)
         .add_systems(Startup, startup)
+        .add_systems(PreUpdate, move_ground_to_input)
         .add_systems(FixedUpdate, rotate)
         .run();
 }
@@ -30,18 +34,7 @@ fn startup(
     mut commands: Commands,
 ) {
     commands.spawn(Camera2d);
-    //commands
-    //    .spawn((
-    //        Sprite::sized(Vec2::new(200.0, 50.0)),
-    //        Collider::new(SharedShape::cuboid(100.0, 25.0)),
-    //        RotateZ,
-    //    ));
-    //commands.spawn((
-    //    Sprite::sized(Vec2::new(1000.0, 50.0)),
-    //    Collider::new(SharedShape::cuboid(500.0, 25.0)),
-    //    CollisionLayers::memberships_only(CollisionMask::LAYER_1),
-    //    Transform::from_xyz(0.0, -100.0, -1.0),
-    //));
+
     let voxel_size = Vec2::new(8.0, 16.0);
     let mut voxels = Vec::new();
     let mut voxel_vertices = Vec::new();
@@ -194,6 +187,16 @@ fn startup(
             ),
         ));
     }
+
+    commands.spawn((
+        Ground,
+        Sprite::from_color(Color::BLACK, Vec2::new(1000.0, 50.0)),
+        Anchor::TOP_CENTER,
+        Collider::new(SharedShape::halfspace(Vec2::new(0.0, 1.0))),
+        CollisionLayers::memberships_only(CollisionMask::LAYER_1),
+        TransformFixedInterpolation::default(),
+        Transform::from_xyz(0.0, 500.0, -1.0),
+    ));
 }
 
 fn on_collision_start(
@@ -224,8 +227,39 @@ fn on_collision_end(
     material.color = Color::BLACK;
 }
 
-fn rotate(transforms: Query<&mut Transform, With<Mesh2d>>) {
+fn rotate(transforms: Query<&mut Transform, (With<Mesh2d>, Without<Ground>)>) {
     for mut transform in transforms {
         transform.rotate_z(-0.025);
     }
 }
+
+fn move_ground_to_input(
+    touches: Res<Touches>,
+    window: Single<&Window>,
+    camera: Single<(&Camera, &GlobalTransform)>,
+    ground: Single<(&mut Transform, &mut Sprite), With<Ground>>,
+) {
+    let (camera, camera_transform) = *camera;
+    let (mut transform, mut sprite) = ground.into_inner();
+
+    let pointer_position;
+    if let Some(touch) = touches.iter().next()
+        && let Ok(world_position) = camera.viewport_to_world_2d(camera_transform, touch.position())
+    {
+        pointer_position = touch.position();
+        transform.translation.y = world_position.y;
+    } else if let Some(cursor_position) = window.cursor_position()
+        && let Ok(world_position) = camera.viewport_to_world_2d(camera_transform, cursor_position)
+    {
+        pointer_position = cursor_position;
+        transform.translation.y = world_position.y;
+    } else {
+        return;
+    }
+
+    let size = window.size();
+    sprite.custom_size = Some(Vec2::new(size.x, size.y - pointer_position.y));
+}
+
+#[derive(Component)]
+struct Ground;

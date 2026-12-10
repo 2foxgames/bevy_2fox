@@ -11,6 +11,7 @@ pub struct RenderColliderPlugin {
     pub rotation_color: Color,
     pub aabb_color: Color,
     pub subdivisions: NonZeroU32,
+    pub normal_scale: f32,
     pub collider_disabled: bool,
     pub rotation_disabled: bool,
     pub aabb_disabled: bool,
@@ -23,6 +24,7 @@ impl Default for RenderColliderPlugin {
             rotation_color: LinearRgba::GREEN.into(),
             aabb_color: LinearRgba::BLUE.into(),
             subdivisions: NonZeroU32::new(20).unwrap(),
+            normal_scale: 50.0,
             collider_disabled: false,
             rotation_disabled: false,
             aabb_disabled: false,
@@ -37,6 +39,7 @@ impl Plugin for RenderColliderPlugin {
             rotation_color: self.rotation_color,
             aabb_color: self.aabb_color,
             subdivisions: self.subdivisions,
+            normal_scale: self.normal_scale,
             collider_disabled: self.collider_disabled,
             rotation_disabled: self.rotation_disabled,
             aabb_disabled: self.aabb_disabled,
@@ -63,6 +66,7 @@ pub struct RenderCollider {
     pub rotation_color: Color,
     pub aabb_color: Color,
     pub subdivisions: NonZeroU32,
+    pub normal_scale: f32,
     pub collider_disabled: bool,
     pub rotation_disabled: bool,
     pub aabb_disabled: bool,
@@ -73,7 +77,7 @@ impl RenderCollider {
         if !self.aabb_disabled {
             let center = cache.aabb.center();
             let size = cache.aabb.extents();
-            gizmos.rect_2d(center, size, self.aabb_color)
+            gizmos.rect_2d(center, size, self.aabb_color);
         }
 
         if self.collider_disabled && self.rotation_disabled {
@@ -113,7 +117,7 @@ impl RenderCollider {
                 }
                 TypedShape::Voxels(s) => {
                     let (vertices, indices) = s.to_polyline();
-                    draw_polyline(gizmos, &vertices, &indices, isometry2d, self.collider_color)
+                    draw_polyline(gizmos, &vertices, &indices, isometry2d, self.collider_color);
                 }
                 //TypedShape::TriMesh(s) => {
                 //    for tri in s.triangles() {
@@ -127,14 +131,19 @@ impl RenderCollider {
                     isometry2d,
                     self.collider_color,
                 ),
+                TypedShape::HalfSpace(s) => {
+                    let normal_perp = s.normal.perp().try_normalize().unwrap_or_default();
+                    let a = isometry2d * (normal_perp * -10_000.0);
+                    let b = isometry2d * (normal_perp * 10_000.0);
+                    gizmos.line_2d(a, b, self.collider_color);
+                    gizmos.arrow_2d(
+                        isometry2d.translation,
+                        isometry2d * (s.normal * self.normal_scale),
+                        self.collider_color,
+                    );
+                }
                 _ => (),
                 /*
-                        TypedShape::HalfSpace(s) => {
-                            let basis = s.normal.orthonormal_basis()[0];
-                            let a = Vector::from(basis) * 10_000.0;
-                            let b = Vector::from(basis) * -10_000.0;
-                            backend.draw_line_strip(object, &[a, b], pos, Vector::splat(1.0), color, false)
-                        }
                         TypedShape::HeightField(s) => {
                             for seg in s.segments() {
                                 self.render_shape(object, backend, &seg, pos, color)
@@ -185,7 +194,11 @@ impl RenderCollider {
         }
 
         if !self.rotation_disabled {
-            let half_extents = cache.scaled_local_aabb.half_extents();
+            let half_extents = if let TypedShape::HalfSpace(s) = shape.as_typed_shape() {
+                (s.normal * self.normal_scale) * 0.5
+            } else {
+                cache.scaled_local_aabb.half_extents()
+            };
             gizmos.arrow_2d(
                 isometry2d.translation,
                 isometry2d * Vec2::new(0.0, half_extents.y * 0.8),

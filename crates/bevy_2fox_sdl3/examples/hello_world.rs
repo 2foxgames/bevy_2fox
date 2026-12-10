@@ -46,8 +46,8 @@ fn move_quad_to_input(
         && let Ok(world_position) = camera.viewport_to_world_2d(camera_transform, touch.position())
     {
         sprite_transform.translation = world_position.extend(0.0);
-    } else if let Some(cursor_pos) = window.cursor_position()
-        && let Ok(world_position) = camera.viewport_to_world_2d(camera_transform, cursor_pos)
+    } else if let Some(cursor_position) = window.cursor_position()
+        && let Ok(world_position) = camera.viewport_to_world_2d(camera_transform, cursor_position)
     {
         sprite_transform.translation = world_position.extend(0.0);
     }
