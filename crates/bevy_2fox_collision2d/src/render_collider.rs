@@ -158,11 +158,11 @@ fn render_shape(
                 render_collider.collider_color,
             );
         }
-        //TypedShape::TriMesh(s) => {
-        //    for tri in s.triangles() {
-        //        self.render_shape(object, backend, &tri, pos, color)
-        //    }
-        //}
+        TypedShape::TriMesh(s) => {
+            for triangle in s.triangles() {
+                render_shape(render_collider, gizmos, &triangle, isometry2d);
+            }
+        }
         TypedShape::Polyline(s) => draw_polyline(
             gizmos,
             s.vertices(),

@@ -1,11 +1,11 @@
 use bevy::{
-    asset::RenderAssetUsages, prelude::*, render::render_resource::PrimitiveTopology,
-    sprite::Anchor,
+    asset::RenderAssetUsages, mesh::Indices, prelude::*,
+    render::render_resource::PrimitiveTopology, sprite::Anchor,
 };
 use bevy_2fox_collision2d::{
     parry2d::{
         self,
-        shape::{Cuboid, RoundConvexPolygon, RoundCuboid},
+        shape::{Cuboid, RoundConvexPolygon, RoundCuboid, TriMesh},
     },
     prelude::*,
 };
@@ -68,7 +68,7 @@ fn startup(
         PrimitiveTopology::TriangleList,
         RenderAssetUsages::MAIN_WORLD | RenderAssetUsages::RENDER_WORLD,
     )
-    // No indices because this is just a test.
+    // No indices because this is just a demo.
     .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, voxel_vertices);
 
     let round_cuboid = RoundCuboid {
@@ -129,6 +129,35 @@ fn startup(
         RenderAssetUsages::MAIN_WORLD | RenderAssetUsages::RENDER_WORLD,
     )
     .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, round_convex_polygon_vertices);
+
+    let triangle_mesh = TriMesh::new(
+        vec![
+            Vec2::ZERO,
+            Vec2::new(-20.0, -30.0),
+            Vec2::new(-40.0, 20.0),
+            Vec2::new(20.0, -30.0),
+            Vec2::new(40.0, 20.0),
+        ],
+        vec![[0, 1, 2], [0, 3, 4]],
+    )
+    .unwrap();
+    let triangle_mesh_vertices = triangle_mesh
+        .vertices()
+        .iter()
+        .map(|v| v.extend(0.0))
+        .collect::<Vec<_>>();
+    let triangle_mesh_indices = triangle_mesh
+        .indices()
+        .iter()
+        .flatten()
+        .map(|i| *i as u16)
+        .collect::<Vec<_>>();
+    let triangle_mesh_mesh = Mesh::new(
+        PrimitiveTopology::TriangleList,
+        RenderAssetUsages::MAIN_WORLD | RenderAssetUsages::RENDER_WORLD,
+    )
+    .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, triangle_mesh_vertices)
+    .with_inserted_indices(Indices::U16(triangle_mesh_indices));
 
     let upper_shapes = [
         (SharedShape::ball(50.0), meshes.add(Circle::new(50.0))),
@@ -242,6 +271,11 @@ fn startup(
         (
             SharedShape::new(round_convex_polygon),
             meshes.add(round_convex_polygon_mesh),
+            Transform::IDENTITY,
+        ),
+        (
+            SharedShape::new(triangle_mesh),
+            meshes.add(triangle_mesh_mesh),
             Transform::IDENTITY,
         ),
     ];
