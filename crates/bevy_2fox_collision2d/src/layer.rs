@@ -10,19 +10,21 @@ pub struct CollisionLayers {
 }
 
 impl CollisionLayers {
-    pub fn all() -> Self {
+    pub fn all_to(mask: impl Into<CollisionMask>) -> Self {
+        let mask = mask.into();
         Self {
-            memberships: CollisionMask::all(),
-            filters: CollisionMask::all(),
+            memberships: mask,
+            filters: mask,
         }
+    }
+
+    pub fn all() -> Self {
+        Self::all_to(CollisionMask::all())
     }
 
     /// Not added or removed from the `CollisionWorld`.
     pub fn none() -> Self {
-        Self {
-            memberships: CollisionMask::empty(),
-            filters: CollisionMask::empty(),
-        }
+        Self::all_to(CollisionMask::empty())
     }
 
     pub fn memberships_only(memberships: impl Into<CollisionMask>) -> Self {
