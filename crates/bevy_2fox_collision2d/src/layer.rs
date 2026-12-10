@@ -4,7 +4,6 @@ use bitflags::bitflags;
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct CollisionLayers {
     /// The layers that an entity belongs to.
-    /// If this is empty, the collider is not inserted in the Bvh.
     pub memberships: CollisionMask,
     /// The layers that an entity can interact with.
     pub filters: CollisionMask,
@@ -46,6 +45,10 @@ impl CollisionLayers {
 
     pub fn is_all(self) -> bool {
         self == Self::all()
+    }
+
+    pub fn is_any(self) -> bool {
+        !self.is_none()
     }
 
     pub fn is_none(self) -> bool {
