@@ -34,7 +34,10 @@ where
                 RunFixedMainLoop,
                 reset_on_user_change::<T, U>.in_set(RunFixedMainLoopSystems::BeforeFixedMainLoop),
             )
-            .add_systems(FixedFirst, start::<T, U>)
+            .add_systems(
+                FixedFirst,
+                (start::<T, U>, update_after_last_start_tick::<T, U>).chain(),
+            )
             .add_systems(FixedLast, end::<T, U>);
 
         (self.add_ease_systems)(app);
@@ -54,7 +57,7 @@ where
             add_ease_systems: Box::new(move |app| {
                 app.add_systems(
                     RunFixedMainLoop,
-                    (ease_systems.clone(), update_last_fixed_easing::<T, U>)
+                    (ease_systems.clone(), update_after_last_easing_tick::<T, U>)
                         .chain()
                         .in_set(RunFixedMainLoopSystems::AfterFixedMainLoop),
                 );
@@ -65,14 +68,14 @@ where
 }
 
 fn reset_on_user_change<T, U>(
-    query: Query<(&mut FixedInterpolation<T, U>, Ref<T>)>,
     last_fixed_easing: Res<LastFixedEasing<T, U>>,
+    query: Query<(&mut FixedInterpolation<T, U>, Ref<T>)>,
 ) where
     T: Component<Mutability = Mutable>,
     U: Send + Sync + 'static,
 {
     for (mut interpolation, t) in query {
-        let user_changed = t.is_changed_after(last_fixed_easing.tick);
+        let user_changed = t.is_changed_after(last_fixed_easing.after_last_easing);
         if user_changed {
             interpolation.reset();
         }
@@ -95,36 +98,59 @@ where
     }
 }
 
-fn end<T, U>(query: Query<(&mut FixedInterpolation<T, U>, Option<&T>)>)
-where
-    T: Component<Mutability = Mutable> + Clone,
-    U: Send + Sync + 'static,
-{
-    for (mut interpolation, end) in query {
-        interpolation.end = end.cloned();
-    }
-}
-
-fn update_last_fixed_easing<T, U>(
+fn update_after_last_start_tick<T, U>(
     system_change_tick: SystemChangeTick,
     mut last_fixed_easing: ResMut<LastFixedEasing<T, U>>,
 ) where
     T: Send + Sync + 'static,
     U: Send + Sync + 'static,
 {
-    last_fixed_easing.tick = system_change_tick.this_run();
+    last_fixed_easing.after_last_start = system_change_tick.this_run();
+}
+
+#[allow(clippy::type_complexity)]
+fn end<T, U>(
+    last_fixed_easing: Res<LastFixedEasing<T, U>>,
+    query: Query<(&mut FixedInterpolation<T, U>, Option<Ref<T>>)>,
+) where
+    T: Component<Mutability = Mutable> + Clone,
+    U: Send + Sync + 'static,
+{
+    for (mut interpolation, end) in query {
+        let user_changed = end
+            .map(|e| e.is_changed_after(last_fixed_easing.after_last_start))
+            .unwrap_or_default();
+
+        if user_changed {
+            interpolation.end = end.as_deref().cloned();
+        } else {
+            interpolation.end = None;
+        }
+    }
+}
+
+fn update_after_last_easing_tick<T, U>(
+    system_change_tick: SystemChangeTick,
+    mut last_fixed_easing: ResMut<LastFixedEasing<T, U>>,
+) where
+    T: Send + Sync + 'static,
+    U: Send + Sync + 'static,
+{
+    last_fixed_easing.after_last_easing = system_change_tick.this_run();
 }
 
 #[derive(Resource)]
 struct LastFixedEasing<T, U> {
-    tick: Tick,
+    after_last_start: Tick,
+    after_last_easing: Tick,
     _marker: PhantomData<(T, U)>,
 }
 
 impl<T, U> Default for LastFixedEasing<T, U> {
     fn default() -> Self {
         Self {
-            tick: Tick::default(),
+            after_last_start: Tick::default(),
+            after_last_easing: Tick::default(),
             _marker: PhantomData,
         }
     }
@@ -238,7 +264,7 @@ where
             if let Some(end) = interpolation.end.take()
                 && let Ok(mut t) = self.ts.get_mut(entity)
             {
-                let user_changed = t.is_changed_after(self.last_fixed_easing.tick);
+                let user_changed = t.is_changed_after(self.last_fixed_easing.after_last_easing);
                 if !user_changed {
                     *t = end;
                 }
