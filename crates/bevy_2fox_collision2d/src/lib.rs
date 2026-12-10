@@ -56,7 +56,42 @@ impl Plugin for CollisionPlugin {
             bvh: Bvh::default(),
             optimize_incremental: self.optimize_incremental,
         })
-        .add_systems(FixedPostUpdate, update.in_set(CollisionSystems));
+        .add_systems(
+            FixedPostUpdate,
+            (sync_collider_global_transforms, update)
+                .chain()
+                .in_set(CollisionSystems),
+        );
+    }
+}
+
+#[allow(clippy::type_complexity)]
+fn sync_collider_global_transforms(
+    colliders: Query<
+        (Entity, &mut GlobalTransform),
+        (With<Collider>, With<CollisionLayers>, With<Transform>),
+    >,
+    child_ofs: Query<&ChildOf>,
+    changed_transforms: Query<(), Changed<Transform>>,
+    transform_helper: TransformHelper,
+) {
+    for (entity, mut global_transform) in colliders {
+        let mut update = changed_transforms.contains(entity);
+
+        if !update {
+            for ancestor in child_ofs.iter_ancestors(entity) {
+                update |= changed_transforms.contains(ancestor);
+                if update {
+                    break;
+                }
+            }
+        }
+
+        if update
+            && let Ok(computed_global_transform) = transform_helper.compute_global_transform(entity)
+        {
+            *global_transform = computed_global_transform;
+        }
     }
 }
 
