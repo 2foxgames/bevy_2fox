@@ -5,7 +5,7 @@ use bevy::{
 use bevy_2fox_collision2d::{
     parry2d::{
         self,
-        shape::{Cuboid, RoundConvexPolygon, RoundCuboid, TriMesh},
+        shape::{Cuboid, HeightField, RoundConvexPolygon, RoundCuboid, TriMesh},
     },
     prelude::*,
 };
@@ -158,6 +158,25 @@ fn startup(
     )
     .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, triangle_mesh_vertices)
     .with_inserted_indices(Indices::U16(triangle_mesh_indices));
+
+    let heightfield_scale = Vec2::new(800.0, 1.0);
+    let heightfield = HeightField::new(
+        vec![
+            -50.0, -30.0, 40.0, -20.0, 0.0, -10.0, 30.0, 20.0, 10.0, -40.0, 50.0,
+        ],
+        heightfield_scale,
+    );
+    let heightfield_mesh = Polyline2d::new(heightfield.segments().map(|s| s.a).collect::<Vec<_>>());
+
+    let mut heightfield_entity = commands.spawn((
+        Mesh2d(meshes.add(heightfield_mesh)),
+        MeshMaterial2d(materials.add(Color::BLACK)),
+        Collider::new(SharedShape::new(heightfield)),
+        CollisionLayers::filters_only(CollisionMask::LAYER_1),
+        TransformFixedInterpolation::default(),
+        Transform::from_xyz(0.0, Y_EXTENT * 1.5, 0.0),
+    ));
+    heightfield_entity.insert(ChangeColorOf(heightfield_entity.id()));
 
     let upper_shapes = [
         (SharedShape::ball(50.0), meshes.add(Circle::new(50.0))),

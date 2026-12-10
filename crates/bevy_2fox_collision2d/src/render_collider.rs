@@ -181,11 +181,11 @@ fn render_shape(
                 render_collider.collider_color,
             );
         }
-        //TypedShape::HeightField(s) => {
-        //    for seg in s.segments() {
-        //        self.render_shape(object, backend, &seg, pos, render_collider.collider_color)
-        //    }
-        //}
+        TypedShape::HeightField(s) => {
+            for segment in s.segments() {
+                render_shape(render_collider, gizmos, &segment, isometry2d);
+            }
+        }
         TypedShape::Compound(s) => {
             for (sub_pose, shape) in s.shapes() {
                 let sub_isometry2d = Isometry2d::new(
@@ -239,7 +239,6 @@ fn render_shape(
             )
         }
         TypedShape::Custom(_) => {}
-        _ => (),
     }
 }
 
