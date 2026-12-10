@@ -203,11 +203,12 @@ fn render_shape(
                 );
             }
         }
+        TypedShape::ConvexPolygon(s) => gizmos.lineloop_2d(
+            s.points().iter().map(|p| isometry2d * *p),
+            render_collider.collider_color,
+        ),
         _ => (),
         /*
-                TypedShape::ConvexPolygon(s) => {
-                    backend.draw_line_strip(object, s.points(), pos, Vector::splat(1.0), color, true)
-                }
                 /*
                  * Round shapes.
                  */

@@ -152,6 +152,25 @@ fn startup(
                 * Transform::from_rotation(Quat::from_rotation_z(45.0_f32.to_radians())),
         ),
         (
+            SharedShape::convex_hull(&[
+                Vec2::new(-10.0, 30.0),
+                Vec2::new(30.0, 10.0),
+                Vec2::new(10.0, -20.0),
+                Vec2::new(-30.0, -30.0),
+            ])
+            .unwrap(),
+            meshes.add(
+                ConvexPolygon::new([
+                    Vec2::new(-10.0, 30.0),
+                    Vec2::new(30.0, 10.0),
+                    Vec2::new(10.0, -20.0),
+                    Vec2::new(-30.0, -30.0),
+                ])
+                .unwrap(),
+            ),
+            Transform::IDENTITY,
+        ),
+        (
             SharedShape::ball(50.0),
             meshes.add(Circle::new(50.0)),
             Transform::IDENTITY,
