@@ -207,15 +207,18 @@ fn render_shape(
             s.points().iter().map(|p| isometry2d * *p),
             render_collider.collider_color,
         ),
+        TypedShape::RoundCuboid(s) => {
+            let vertices = s.to_polyline(render_collider.subdivisions.get());
+            gizmos.lineloop_2d(
+                vertices.into_iter().map(|v| isometry2d * v),
+                render_collider.collider_color,
+            )
+        }
         _ => (),
         /*
                 /*
                  * Round shapes.
                  */
-                TypedShape::RoundCuboid(s) => {
-                    let vtx = s.to_polyline(self.style.border_subdivisions);
-                    backend.draw_line_strip(object, &vtx, pos, Vector::splat(1.0), color, true)
-                }
                 TypedShape::RoundTriangle(s) => {
                     // Parry doesn’t implement `to_polyline` for `RoundTriangle`, so convert it
                     // to a round convex polygon which discretizes to the same rounded boundary.

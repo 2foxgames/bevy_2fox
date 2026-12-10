@@ -2,7 +2,10 @@ use bevy::{
     asset::RenderAssetUsages, prelude::*, render::render_resource::PrimitiveTopology,
     sprite::Anchor,
 };
-use bevy_2fox_collision2d::prelude::*;
+use bevy_2fox_collision2d::{
+    parry2d::shape::{Cuboid, RoundCuboid},
+    prelude::*,
+};
 use bevy_2fox_fixed_interpolation::prelude::*;
 use bevy_2fox_time_smoothing::prelude::*;
 
@@ -64,6 +67,22 @@ fn startup(
     )
     // No indices because this is just a test.
     .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, voxel_vertices);
+
+    let round_cuboid = RoundCuboid {
+        inner_shape: Cuboid::new(Vec2::new(40.0, 80.0)),
+        border_radius: 720.0_f32.to_radians(),
+    };
+    let mut round_cuboid_vertices = round_cuboid
+        .to_polyline(20)
+        .into_iter()
+        .map(|v| v.extend(0.0))
+        .collect::<Vec<_>>();
+    round_cuboid_vertices.push(round_cuboid_vertices[0]);
+    let round_cuboid_mesh = Mesh::new(
+        PrimitiveTopology::LineStrip,
+        RenderAssetUsages::MAIN_WORLD | RenderAssetUsages::RENDER_WORLD,
+    )
+    .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, round_cuboid_vertices);
 
     let upper_shapes = [
         (SharedShape::ball(50.0), meshes.add(Circle::new(50.0))),
@@ -171,8 +190,8 @@ fn startup(
             Transform::IDENTITY,
         ),
         (
-            SharedShape::ball(50.0),
-            meshes.add(Circle::new(50.0)),
+            SharedShape::new(round_cuboid),
+            meshes.add(round_cuboid_mesh),
             Transform::IDENTITY,
         ),
     ];
