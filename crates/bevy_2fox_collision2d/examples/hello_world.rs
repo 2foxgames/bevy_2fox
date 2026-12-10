@@ -108,6 +108,28 @@ fn startup(
     )
     .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, round_triangle_vertices);
 
+    let round_convex_polygon = RoundConvexPolygon {
+        inner_shape: parry2d::shape::ConvexPolygon::from_convex_hull(&[
+            Vec2::new(-10.0, 30.0),
+            Vec2::new(30.0, 10.0),
+            Vec2::new(10.0, -20.0),
+            Vec2::new(-30.0, -30.0),
+        ])
+        .unwrap(),
+        border_radius: 720.0_f32.to_radians(),
+    };
+    let mut round_convex_polygon_vertices = round_convex_polygon
+        .to_polyline(20)
+        .into_iter()
+        .map(|v| v.extend(0.0))
+        .collect::<Vec<_>>();
+    round_convex_polygon_vertices.push(round_convex_polygon_vertices[0]);
+    let round_convex_polygon_mesh = Mesh::new(
+        PrimitiveTopology::LineStrip,
+        RenderAssetUsages::MAIN_WORLD | RenderAssetUsages::RENDER_WORLD,
+    )
+    .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, round_convex_polygon_vertices);
+
     let upper_shapes = [
         (SharedShape::ball(50.0), meshes.add(Circle::new(50.0))),
         (
@@ -156,12 +178,6 @@ fn startup(
                 Vec2::new(50.0, 50.0),
             ])),
         ),
-        //meshes.add(CircularSector::new(50.0, 1.0)),
-        //meshes.add(CircularSegment::new(50.0, 1.25)),
-        //meshes.add(Ellipse::new(25.0, 50.0)),
-        //meshes.add(Annulus::new(25.0, 50.0)),
-        //meshes.add(Rhombus::new(75.0, 100.0)),
-        //meshes.add(RegularPolygon::new(50.0, 6)),
     ];
     let upper_shapes_len = upper_shapes.len();
     for (i, (shape, mesh)) in upper_shapes.into_iter().enumerate() {
@@ -221,6 +237,11 @@ fn startup(
         (
             SharedShape::new(round_triangle),
             meshes.add(round_triangle_mesh),
+            Transform::IDENTITY,
+        ),
+        (
+            SharedShape::new(round_convex_polygon),
+            meshes.add(round_convex_polygon_mesh),
             Transform::IDENTITY,
         ),
     ];
