@@ -133,35 +133,29 @@ fn update(
     } = *collision_world;
 
     for entity in removed_colliders.read() {
-        bvh.remove(entity.index_u32());
         did_changes = true;
+        bvh.remove(entity.index_u32());
     }
 
     for (entity, mut collider_data, collider, collision_layers, global_transform) in
         collider_params.p0()
     {
-        if collision_layers.is_none() {
-            if collision_layers.is_changed() {
-                let leaf_index = entity.index_u32();
-                let exists_in_bvh = bvh.leaf_node(leaf_index).is_some();
-                if exists_in_bvh {
-                    bvh.remove(leaf_index);
-                    did_changes = true;
-                }
-            }
-            continue;
-        }
+        did_changes = true;
 
         let cache = collider_data.update_cache(
             collider,
             global_transform,
             settings.scaled_shape_subdivision,
         );
-        let leaf_index = entity.index_u32();
-        bvh.insert(cache.aabb, leaf_index);
-        collider_data.bvh_leaf_index = Some(leaf_index);
 
-        did_changes = true;
+        collider_data.bvh_leaf_index = if collision_layers.memberships.is_empty() {
+            bvh.remove(entity.index_u32());
+            None
+        } else {
+            let leaf_index = entity.index_u32();
+            bvh.insert(cache.aabb, leaf_index);
+            Some(leaf_index)
+        }
     }
 
     if !did_changes {

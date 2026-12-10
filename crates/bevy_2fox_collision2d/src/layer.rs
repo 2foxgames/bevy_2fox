@@ -4,6 +4,7 @@ use bitflags::bitflags;
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct CollisionLayers {
     /// The layers that an entity belongs to.
+    /// If this is empty, the collider is not inserted in the Bvh.
     pub memberships: CollisionMask,
     /// The layers that an entity can interact with.
     pub filters: CollisionMask,
