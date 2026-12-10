@@ -150,11 +150,11 @@ fn update(
         };
     }
 
-    for (entity, collider_data, collider, collision_layers, global_transform) in
+    for (entity, mut collider_data, collider, collision_layers, global_transform) in
         collider_params.p1()
     {
         let leaf_index = entity.index_u32();
-        if let Some(mut collider_data) = collider_data
+        if let Some(collider_data) = &mut collider_data
             && let Some(collider) = collider
             && let Some(global_transform) = global_transform
         {
@@ -172,10 +172,18 @@ fn update(
                 bvh.insert(cache.aabb, leaf_index);
             } else {
                 bvh.remove(leaf_index);
+                for other in collider_data.collisions.drain() {
+                    intersection_candidates.push(IntersectionCheck::Outdated((entity, other)));
+                }
             }
         } else if bvh.leaf_node(leaf_index).is_none() {
             did_changes = true;
             bvh.remove(leaf_index);
+            if let Some(mut collider_data) = collider_data {
+                for other in collider_data.collisions.drain() {
+                    intersection_candidates.push(IntersectionCheck::Outdated((entity, other)));
+                }
+            };
         }
     }
 
