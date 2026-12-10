@@ -1,6 +1,6 @@
 use super::prelude::*;
 use bevy::prelude::*;
-use parry2d::shape::{Shape, TypedShape};
+use parry2d::shape::{RoundConvexPolygon, Shape, TypedShape};
 use std::num::NonZeroU32;
 
 #[derive(SystemSet, Debug, Default, Clone, Copy, PartialEq, Eq, Hash)]
@@ -214,37 +214,32 @@ fn render_shape(
                 render_collider.collider_color,
             )
         }
+        TypedShape::RoundTriangle(s) => {
+            // Parry doesn’t implement `to_polyline` for `RoundTriangle`, so convert it to a round
+            // convex polygon which discretizes to the same rounded boundary.
+            let triangle = &s.inner_shape;
+            if let Some(inner_shape) = parry2d::shape::ConvexPolygon::from_convex_hull(&[
+                triangle.a, triangle.b, triangle.c,
+            ]) {
+                let round_convex_polygon = RoundConvexPolygon {
+                    inner_shape,
+                    border_radius: s.border_radius,
+                };
+                render_shape(render_collider, gizmos, &round_convex_polygon, isometry2d);
+            } else {
+                // Degenerate triangle: render the flat inner shape instead.
+                render_shape(render_collider, gizmos, &s.inner_shape, isometry2d);
+            }
+        }
+        TypedShape::RoundConvexPolygon(s) => {
+            let vertices = s.to_polyline(render_collider.subdivisions.get());
+            gizmos.lineloop_2d(
+                vertices.into_iter().map(|v| isometry2d * v),
+                render_collider.collider_color,
+            )
+        }
+        TypedShape::Custom(_) => {}
         _ => (),
-        /*
-                /*
-                 * Round shapes.
-                 */
-                TypedShape::RoundTriangle(s) => {
-                    // Parry doesn’t implement `to_polyline` for `RoundTriangle`, so convert it
-                    // to a round convex polygon which discretizes to the same rounded boundary.
-                    let tri = &s.inner_shape;
-                    if let Some(inner_shape) = ConvexPolygon::from_convex_hull(&[tri.a, tri.b, tri.c]) {
-                        let poly = RoundShape {
-                            inner_shape,
-                            border_radius: s.border_radius,
-                        };
-                        let vtx = poly.to_polyline(self.style.border_subdivisions);
-                        backend.draw_line_strip(object, &vtx, pos, Vector::splat(1.0), color, true)
-                    } else {
-                        // Degenerate triangle: render the flat inner shape instead.
-                        self.render_shape(object, backend, &s.inner_shape, pos, color)
-                    }
-                }
-                // TypedShape::RoundTriMesh(s) => self.render_shape(backend, &s.inner_shape, pos, color),
-                // TypedShape::RoundHeightField(s) => {
-                //     self.render_shape(backend, &s.inner_shape, pos, color)
-                // }
-                TypedShape::RoundConvexPolygon(s) => {
-                    let vtx = s.to_polyline(self.style.border_subdivisions);
-                    backend.draw_line_strip(object, &vtx, pos, Vector::splat(1.0), color, true)
-                }
-                TypedShape::Custom(_) => {}
-        */
     }
 }
 

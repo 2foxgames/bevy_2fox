@@ -3,7 +3,10 @@ use bevy::{
     sprite::Anchor,
 };
 use bevy_2fox_collision2d::{
-    parry2d::shape::{Cuboid, RoundCuboid},
+    parry2d::{
+        self,
+        shape::{Cuboid, RoundConvexPolygon, RoundCuboid},
+    },
     prelude::*,
 };
 use bevy_2fox_fixed_interpolation::prelude::*;
@@ -83,6 +86,27 @@ fn startup(
         RenderAssetUsages::MAIN_WORLD | RenderAssetUsages::RENDER_WORLD,
     )
     .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, round_cuboid_vertices);
+
+    let round_triangle = RoundConvexPolygon {
+        inner_shape: parry2d::shape::ConvexPolygon::from_convex_hull(&[
+            Vec2::Y * 50.0,
+            Vec2::new(-50.0, -50.0),
+            Vec2::new(50.0, -50.0),
+        ])
+        .unwrap(),
+        border_radius: 720.0_f32.to_radians(),
+    };
+    let mut round_triangle_vertices = round_triangle
+        .to_polyline(20)
+        .into_iter()
+        .map(|v| v.extend(0.0))
+        .collect::<Vec<_>>();
+    round_triangle_vertices.push(round_triangle_vertices[0]);
+    let round_triangle_mesh = Mesh::new(
+        PrimitiveTopology::LineStrip,
+        RenderAssetUsages::MAIN_WORLD | RenderAssetUsages::RENDER_WORLD,
+    )
+    .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, round_triangle_vertices);
 
     let upper_shapes = [
         (SharedShape::ball(50.0), meshes.add(Circle::new(50.0))),
@@ -192,6 +216,11 @@ fn startup(
         (
             SharedShape::new(round_cuboid),
             meshes.add(round_cuboid_mesh),
+            Transform::IDENTITY,
+        ),
+        (
+            SharedShape::new(round_triangle),
+            meshes.add(round_triangle_mesh),
             Transform::IDENTITY,
         ),
     ];
