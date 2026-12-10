@@ -8,7 +8,6 @@ use bevy_2fox_time_smoothing::prelude::*;
 
 const X_EXTENT: f32 = 1000.0;
 const Y_EXTENT: f32 = 150.0;
-const THICKNESS: f32 = 5.0;
 
 fn main() {
     App::new()
@@ -66,7 +65,7 @@ fn startup(
     // No indices because this is just a test.
     .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, voxel_vertices);
 
-    let shapes = [
+    let upper_shapes = [
         (SharedShape::ball(50.0), meshes.add(Circle::new(50.0))),
         (
             SharedShape::cuboid(25.0, 50.0),
@@ -121,71 +120,70 @@ fn startup(
         //meshes.add(Rhombus::new(75.0, 100.0)),
         //meshes.add(RegularPolygon::new(50.0, 6)),
     ];
-    let num_shapes = shapes.len();
-
-    for (i, (shape, mesh)) in shapes.into_iter().enumerate() {
-        commands.spawn((
-            Mesh2d(mesh),
-            MeshMaterial2d(materials.add(Color::BLACK)),
-            Collider::new(shape),
-            CollisionLayers::filters_only(CollisionMask::LAYER_1),
-            TransformFixedInterpolation::default(),
-            Transform::from_xyz(
-                // Distribute shapes from -X_EXTENT/2 to +X_EXTENT/2.
-                -X_EXTENT / 2. + i as f32 / (num_shapes - 1) as f32 * X_EXTENT,
-                Y_EXTENT / 2.,
-                0.0,
-            ),
-        ));
+    let upper_shapes_len = upper_shapes.len();
+    for (i, (shape, mesh)) in upper_shapes.into_iter().enumerate() {
+        let entity = commands
+            .spawn((
+                RotateZ,
+                Mesh2d(mesh),
+                MeshMaterial2d(materials.add(Color::BLACK)),
+                Collider::new(shape),
+                CollisionLayers::filters_only(CollisionMask::LAYER_1),
+                TransformFixedInterpolation::default(),
+                Transform::from_xyz(
+                    // Distribute shapes from -X_EXTENT/2 to +X_EXTENT/2.
+                    -X_EXTENT / 2. + i as f32 / (upper_shapes_len - 1) as f32 * X_EXTENT,
+                    Y_EXTENT / 2.,
+                    0.0,
+                ),
+            ))
+            .id();
+        commands.entity(entity).insert(ChangeColorOf(entity));
     }
 
-    let rings = [
-        meshes.add(Circle::new(50.0).to_ring(THICKNESS)),
-        // this visually produces an arc segment but this is not technically accurate
-        meshes.add(Ring::new(
-            CircularSector::new(50.0, 1.0),
-            CircularSector::new(45.0, 1.0),
-        )),
-        meshes.add(CircularSegment::new(50.0, 1.25).to_ring(THICKNESS)),
-        meshes.add({
-            // This is an approximation; Ellipse does not implement Inset as concentric ellipses do not have parallel curves
-            let outer = Ellipse::new(25.0, 50.0);
-            let mut inner = outer;
-            inner.half_size -= Vec2::splat(THICKNESS);
-            Ring::new(outer, inner)
-        }),
-        // this is equivalent to the Annulus::new(25.0, 50.0) above
-        meshes.add(Ring::new(Circle::new(50.0), Circle::new(25.0))),
-        meshes.add(Capsule2d::new(25.0, 50.0).to_ring(THICKNESS)),
-        meshes.add(Rhombus::new(75.0, 100.0).to_ring(THICKNESS)),
-        meshes.add(Rectangle::new(50.0, 100.0).to_ring(THICKNESS)),
-        meshes.add(RegularPolygon::new(50.0, 6).to_ring(THICKNESS)),
-        meshes.add(
-            Triangle2d::new(
-                Vec2::Y * 50.0,
-                Vec2::new(-50.0, -50.0),
-                Vec2::new(50.0, -50.0),
-            )
-            .to_ring(THICKNESS),
+    let lower_shapes = [
+        (
+            SharedShape::compound(vec![(
+                Pose2::new(Vec2::new(30.0, 60.0), 45.0_f32.to_radians()),
+                SharedShape::cuboid(25.0, 50.0),
+            )]),
+            meshes.add(Rectangle::new(50.0, 100.0)),
+            Transform::from_xyz(30.0, 60.0, 0.0)
+                * Transform::from_rotation(Quat::from_rotation_z(45.0_f32.to_radians())),
+        ),
+        (
+            SharedShape::ball(50.0),
+            meshes.add(Circle::new(50.0)),
+            Transform::IDENTITY,
         ),
     ];
-    // Allow for 2 empty spaces
-    let num_rings = rings.len() + 2;
-
-    for (i, shape) in rings.into_iter().enumerate() {
-        // Distribute colors evenly across the rainbow.
-        let color = Color::hsl(360. * i as f32 / num_rings as f32, 0.95, 0.7);
-
-        commands.spawn((
-            Mesh2d(shape),
-            MeshMaterial2d(materials.add(color)),
-            Transform::from_xyz(
-                // Distribute shapes from -X_EXTENT/2 to +X_EXTENT/2.
-                -X_EXTENT / 2. + i as f32 / (num_rings - 1) as f32 * X_EXTENT,
-                -Y_EXTENT / 2.,
-                0.0,
-            ),
-        ));
+    let lower_shapes_len = lower_shapes.len();
+    for (i, (shape, mesh, mesh_transform)) in lower_shapes.into_iter().enumerate() {
+        let entity = commands
+            .spawn((
+                RotateZ,
+                Collider::new(shape),
+                CollisionLayers::filters_only(CollisionMask::LAYER_1),
+                TransformFixedInterpolation::default(),
+                Transform::from_xyz(
+                    // Distribute shapes from -X_EXTENT/2 to +X_EXTENT/2.
+                    -X_EXTENT / 2. + i as f32 / (lower_shapes_len - 1) as f32 * X_EXTENT,
+                    -Y_EXTENT / 2.,
+                    0.0,
+                ),
+            ))
+            .id();
+        let child = commands
+            .spawn((
+                Mesh2d(mesh),
+                MeshMaterial2d(materials.add(Color::BLACK)),
+                mesh_transform,
+            ))
+            .id();
+        commands
+            .entity(entity)
+            .add_child(child)
+            .insert(ChangeColorOf(child));
     }
 
     commands.spawn((
@@ -203,8 +201,12 @@ fn on_collision_start(
     on: On<CollisionStart>,
     mut materials: ResMut<Assets<ColorMaterial>>,
     material_hanles: Query<&MeshMaterial2d<ColorMaterial>>,
+    change_color_ofs: Query<&ChangeColorOf>,
 ) {
-    let Ok(material_handle) = material_hanles.get(on.event_target()) else {
+    let Ok(change_color_of) = change_color_ofs.get(on.event_target()) else {
+        return;
+    };
+    let Ok(material_handle) = material_hanles.get(change_color_of.0) else {
         return;
     };
     let Some(mut material) = materials.get_mut(material_handle) else {
@@ -217,8 +219,12 @@ fn on_collision_end(
     on: On<CollisionEnd>,
     mut materials: ResMut<Assets<ColorMaterial>>,
     material_hanles: Query<&MeshMaterial2d<ColorMaterial>>,
+    change_color_ofs: Query<&ChangeColorOf>,
 ) {
-    let Ok(material_handle) = material_hanles.get(on.event_target()) else {
+    let Ok(change_color_of) = change_color_ofs.get(on.event_target()) else {
+        return;
+    };
+    let Ok(material_handle) = material_hanles.get(change_color_of.0) else {
         return;
     };
     let Some(mut material) = materials.get_mut(material_handle) else {
@@ -227,7 +233,7 @@ fn on_collision_end(
     material.color = Color::BLACK;
 }
 
-fn rotate(transforms: Query<&mut Transform, (With<Mesh2d>, Without<Ground>)>) {
+fn rotate(transforms: Query<&mut Transform, With<RotateZ>>) {
     for mut transform in transforms {
         transform.rotate_z(-0.025);
     }
@@ -260,6 +266,12 @@ fn move_ground_to_input(
     let size = window.size();
     sprite.custom_size = Some(Vec2::new(size.x, size.y - pointer_position.y));
 }
+
+#[derive(Component)]
+struct RotateZ;
+
+#[derive(Component)]
+struct ChangeColorOf(Entity);
 
 #[derive(Component)]
 struct Ground;

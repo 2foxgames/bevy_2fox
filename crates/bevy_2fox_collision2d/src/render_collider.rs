@@ -1,6 +1,6 @@
 use super::prelude::*;
 use bevy::prelude::*;
-use parry2d::shape::TypedShape;
+use parry2d::shape::{Shape, TypedShape};
 use std::num::NonZeroU32;
 
 #[derive(SystemSet, Debug, Default, Clone, Copy, PartialEq, Eq, Hash)]
@@ -94,103 +94,7 @@ impl RenderCollider {
         );
 
         if !self.collider_disabled {
-            match shape.as_typed_shape() {
-                TypedShape::Ball(s) => {
-                    gizmos.circle_2d(isometry2d, s.radius, self.collider_color);
-                }
-                TypedShape::Cuboid(s) => {
-                    gizmos.rect_2d(isometry2d, s.half_extents * 2.0, self.collider_color);
-                }
-                TypedShape::Capsule(s) => {
-                    let vertices = s.to_polyline(self.subdivisions.get());
-                    gizmos.lineloop_2d(
-                        vertices.into_iter().map(|v| isometry2d * v),
-                        self.collider_color,
-                    );
-                }
-                TypedShape::Segment(s) => {
-                    gizmos.linestrip_2d([s.a, s.b].map(|v| isometry2d * v), self.collider_color);
-                }
-                TypedShape::Triangle(s) => {
-                    gizmos
-                        .lineloop_2d([s.a, s.b, s.c].map(|v| isometry2d * v), self.collider_color);
-                }
-                TypedShape::Voxels(s) => {
-                    let (vertices, indices) = s.to_polyline();
-                    draw_polyline(gizmos, &vertices, &indices, isometry2d, self.collider_color);
-                }
-                //TypedShape::TriMesh(s) => {
-                //    for tri in s.triangles() {
-                //        self.render_shape(object, backend, &tri, pos, color)
-                //    }
-                //}
-                TypedShape::Polyline(s) => draw_polyline(
-                    gizmos,
-                    s.vertices(),
-                    s.indices(),
-                    isometry2d,
-                    self.collider_color,
-                ),
-                TypedShape::HalfSpace(s) => {
-                    let normal_perp = s.normal.perp().try_normalize().unwrap_or_default();
-                    let a = isometry2d * (normal_perp * -10_000.0);
-                    let b = isometry2d * (normal_perp * 10_000.0);
-                    gizmos.line_2d(a, b, self.collider_color);
-                    gizmos.arrow_2d(
-                        isometry2d.translation,
-                        isometry2d * (s.normal * self.normal_scale),
-                        self.collider_color,
-                    );
-                }
-                _ => (),
-                /*
-                        TypedShape::HeightField(s) => {
-                            for seg in s.segments() {
-                                self.render_shape(object, backend, &seg, pos, color)
-                            }
-                        }
-                        TypedShape::Compound(s) => {
-                            for (sub_pos, shape) in s.shapes() {
-                                self.render_shape(object, backend, &**shape, &(pos * sub_pos), color)
-                            }
-                        }
-                        TypedShape::ConvexPolygon(s) => {
-                            backend.draw_line_strip(object, s.points(), pos, Vector::splat(1.0), color, true)
-                        }
-                        /*
-                         * Round shapes.
-                         */
-                        TypedShape::RoundCuboid(s) => {
-                            let vtx = s.to_polyline(self.style.border_subdivisions);
-                            backend.draw_line_strip(object, &vtx, pos, Vector::splat(1.0), color, true)
-                        }
-                        TypedShape::RoundTriangle(s) => {
-                            // Parry doesn’t implement `to_polyline` for `RoundTriangle`, so convert it
-                            // to a round convex polygon which discretizes to the same rounded boundary.
-                            let tri = &s.inner_shape;
-                            if let Some(inner_shape) = ConvexPolygon::from_convex_hull(&[tri.a, tri.b, tri.c]) {
-                                let poly = RoundShape {
-                                    inner_shape,
-                                    border_radius: s.border_radius,
-                                };
-                                let vtx = poly.to_polyline(self.style.border_subdivisions);
-                                backend.draw_line_strip(object, &vtx, pos, Vector::splat(1.0), color, true)
-                            } else {
-                                // Degenerate triangle: render the flat inner shape instead.
-                                self.render_shape(object, backend, &s.inner_shape, pos, color)
-                            }
-                        }
-                        // TypedShape::RoundTriMesh(s) => self.render_shape(backend, &s.inner_shape, pos, color),
-                        // TypedShape::RoundHeightField(s) => {
-                        //     self.render_shape(backend, &s.inner_shape, pos, color)
-                        // }
-                        TypedShape::RoundConvexPolygon(s) => {
-                            let vtx = s.to_polyline(self.style.border_subdivisions);
-                            backend.draw_line_strip(object, &vtx, pos, Vector::splat(1.0), color, true)
-                        }
-                        TypedShape::Custom(_) => {}
-                */
-            }
+            render_shape(self, gizmos, shape.as_ref(), isometry2d);
         }
 
         if !self.rotation_disabled {
@@ -205,6 +109,138 @@ impl RenderCollider {
                 self.rotation_color,
             );
         }
+    }
+}
+
+fn render_shape(
+    render_collider: &RenderCollider,
+    gizmos: &mut Gizmos,
+    shape: &dyn Shape,
+    isometry2d: Isometry2d,
+) {
+    match shape.as_typed_shape() {
+        TypedShape::Ball(s) => {
+            gizmos.circle_2d(isometry2d, s.radius, render_collider.collider_color);
+        }
+        TypedShape::Cuboid(s) => {
+            gizmos.rect_2d(
+                isometry2d,
+                s.half_extents * 2.0,
+                render_collider.collider_color,
+            );
+        }
+        TypedShape::Capsule(s) => {
+            let vertices = s.to_polyline(render_collider.subdivisions.get());
+            gizmos.lineloop_2d(
+                vertices.into_iter().map(|v| isometry2d * v),
+                render_collider.collider_color,
+            );
+        }
+        TypedShape::Segment(s) => {
+            gizmos.linestrip_2d(
+                [s.a, s.b].map(|v| isometry2d * v),
+                render_collider.collider_color,
+            );
+        }
+        TypedShape::Triangle(s) => {
+            gizmos.lineloop_2d(
+                [s.a, s.b, s.c].map(|v| isometry2d * v),
+                render_collider.collider_color,
+            );
+        }
+        TypedShape::Voxels(s) => {
+            let (vertices, indices) = s.to_polyline();
+            draw_polyline(
+                gizmos,
+                &vertices,
+                &indices,
+                isometry2d,
+                render_collider.collider_color,
+            );
+        }
+        //TypedShape::TriMesh(s) => {
+        //    for tri in s.triangles() {
+        //        self.render_shape(object, backend, &tri, pos, color)
+        //    }
+        //}
+        TypedShape::Polyline(s) => draw_polyline(
+            gizmos,
+            s.vertices(),
+            s.indices(),
+            isometry2d,
+            render_collider.collider_color,
+        ),
+        TypedShape::HalfSpace(s) => {
+            let normal_perp = s.normal.perp().try_normalize().unwrap_or_default();
+            let a = isometry2d * (normal_perp * -10_000.0);
+            let b = isometry2d * (normal_perp * 10_000.0);
+            gizmos.line_2d(a, b, render_collider.collider_color);
+            gizmos.arrow_2d(
+                isometry2d.translation,
+                isometry2d * (s.normal * render_collider.normal_scale),
+                render_collider.collider_color,
+            );
+        }
+        //TypedShape::HeightField(s) => {
+        //    for seg in s.segments() {
+        //        self.render_shape(object, backend, &seg, pos, render_collider.collider_color)
+        //    }
+        //}
+        TypedShape::Compound(s) => {
+            for (sub_pose, shape) in s.shapes() {
+                let sub_isometry2d = Isometry2d::new(
+                    sub_pose.translation,
+                    bevy::math::Rot2 {
+                        cos: sub_pose.rotation.cos(),
+                        sin: sub_pose.rotation.sin(),
+                    },
+                );
+                render_shape(
+                    render_collider,
+                    gizmos,
+                    shape.as_ref(),
+                    isometry2d * sub_isometry2d,
+                );
+            }
+        }
+        _ => (),
+        /*
+                TypedShape::ConvexPolygon(s) => {
+                    backend.draw_line_strip(object, s.points(), pos, Vector::splat(1.0), color, true)
+                }
+                /*
+                 * Round shapes.
+                 */
+                TypedShape::RoundCuboid(s) => {
+                    let vtx = s.to_polyline(self.style.border_subdivisions);
+                    backend.draw_line_strip(object, &vtx, pos, Vector::splat(1.0), color, true)
+                }
+                TypedShape::RoundTriangle(s) => {
+                    // Parry doesn’t implement `to_polyline` for `RoundTriangle`, so convert it
+                    // to a round convex polygon which discretizes to the same rounded boundary.
+                    let tri = &s.inner_shape;
+                    if let Some(inner_shape) = ConvexPolygon::from_convex_hull(&[tri.a, tri.b, tri.c]) {
+                        let poly = RoundShape {
+                            inner_shape,
+                            border_radius: s.border_radius,
+                        };
+                        let vtx = poly.to_polyline(self.style.border_subdivisions);
+                        backend.draw_line_strip(object, &vtx, pos, Vector::splat(1.0), color, true)
+                    } else {
+                        // Degenerate triangle: render the flat inner shape instead.
+                        self.render_shape(object, backend, &s.inner_shape, pos, color)
+                    }
+                }
+                // TypedShape::RoundTriMesh(s) => self.render_shape(backend, &s.inner_shape, pos, color),
+                // TypedShape::RoundHeightField(s) => {
+                //     self.render_shape(backend, &s.inner_shape, pos, color)
+                // }
+                TypedShape::RoundConvexPolygon(s) => {
+                    let vtx = s.to_polyline(self.style.border_subdivisions);
+                    backend.draw_line_strip(object, &vtx, pos, Vector::splat(1.0), color, true)
+                }
+                TypedShape::Custom(_) => {}
+        */
     }
 }
 
