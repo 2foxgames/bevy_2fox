@@ -1,3 +1,5 @@
+Current version: tag = "v0.1.0"
+
 This repository includes all bevy related libraries that I need to develop a game with my brother.
 At least all of them I could extract out of the game code.
 Some of them are features that I would love to see in bevy itself.
@@ -23,8 +25,8 @@ Workarounds:
 ```toml
 bevy_2fox = {
     git = "https://github.com/2foxgames/bevy_2fox.git",
-    branch = "main",
-    #tag = "vX.X.X",
+    #branch = "main",
+    tag = "v0.1.0",
     features = [
         "audio",
         #"audio_no_default", # bevy_2fox_audio without default features.
@@ -34,8 +36,8 @@ bevy_2fox = {
 # Just one
 #bevy_2fox_audio = {
 #    git = "https://github.com/2foxgames/bevy_2fox.git",
-#    branch = "main",
-#    #tag = "vX.X.X",
+#    #branch = "main",
+#    tag = "v0.1.0",
 #    features = ["wav"],
 #}
 
@@ -43,8 +45,8 @@ bevy_2fox = {
 #[target.'cfg(target_os = "ios")'.dependencies]
 #bevy_2fox = {
 #    git = "https://github.com/2foxgames/bevy_2fox.git",
-#    branch = "main",
-#    #tag = "vX.X.X",
+#    #branch = "main",
+#    tag = "v0.1.0",
 #    features = ["sdl3"],
 #}
 ```

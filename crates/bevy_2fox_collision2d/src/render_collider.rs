@@ -10,11 +10,13 @@ pub struct RenderColliderPlugin {
     pub collider_color: Color,
     pub rotation_color: Color,
     pub aabb_color: Color,
+    pub unchanged_in_bvh_color: Color,
     pub subdivisions: NonZeroU32,
     pub normal_scale: f32,
     pub collider_disabled: bool,
     pub rotation_disabled: bool,
     pub aabb_disabled: bool,
+    pub unchanged_in_bvh_disabled: bool,
 }
 
 impl Default for RenderColliderPlugin {
@@ -23,11 +25,13 @@ impl Default for RenderColliderPlugin {
             collider_color: LinearRgba::RED.into(),
             rotation_color: LinearRgba::GREEN.into(),
             aabb_color: LinearRgba::BLUE.into(),
+            unchanged_in_bvh_color: Color::WHITE,
             subdivisions: NonZeroU32::new(20).unwrap(),
             normal_scale: 50.0,
             collider_disabled: false,
             rotation_disabled: false,
             aabb_disabled: false,
+            unchanged_in_bvh_disabled: false,
         }
     }
 }
@@ -38,11 +42,13 @@ impl Plugin for RenderColliderPlugin {
             collider_color: self.collider_color,
             rotation_color: self.rotation_color,
             aabb_color: self.aabb_color,
+            unchanged_in_bvh_color: self.unchanged_in_bvh_color,
             subdivisions: self.subdivisions,
             normal_scale: self.normal_scale,
             collider_disabled: self.collider_disabled,
             rotation_disabled: self.rotation_disabled,
             aabb_disabled: self.aabb_disabled,
+            unchanged_in_bvh_disabled: self.unchanged_in_bvh_disabled,
         })
         .add_systems(PostUpdate, render.in_set(RenderColliderSystems));
     }
@@ -53,10 +59,12 @@ fn render(
     render_collider: Res<RenderCollider>,
     collider_data: Query<&ColliderData, (With<Collider>, With<CollisionLayers>)>,
 ) {
+    if render_collider.all_disabled() {
+        return;
+    }
+
     for data in collider_data {
-        if let Some(cache) = data.cache() {
-            render_collider.render(&mut gizmos, cache);
-        };
+        render_collider.render(&mut gizmos, data);
     }
 }
 
@@ -65,24 +73,27 @@ pub struct RenderCollider {
     pub collider_color: Color,
     pub rotation_color: Color,
     pub aabb_color: Color,
+    pub unchanged_in_bvh_color: Color,
     pub subdivisions: NonZeroU32,
     pub normal_scale: f32,
     pub collider_disabled: bool,
     pub rotation_disabled: bool,
     pub aabb_disabled: bool,
+    pub unchanged_in_bvh_disabled: bool,
 }
 
 impl RenderCollider {
-    fn render(&self, gizmos: &mut Gizmos, cache: &ColliderCache) {
-        if !self.aabb_disabled {
-            let center = cache.aabb.center();
-            let size = cache.aabb.extents();
-            gizmos.rect_2d(center, size, self.aabb_color);
-        }
+    pub fn all_disabled(&self) -> bool {
+        self.collider_disabled
+            && self.rotation_disabled
+            && self.aabb_disabled
+            && self.unchanged_in_bvh_disabled
+    }
 
-        if self.collider_disabled && self.rotation_disabled {
+    fn render(&self, gizmos: &mut Gizmos, data: &ColliderData) {
+        let Some(cache) = data.cache() else {
             return;
-        }
+        };
 
         let shape = &cache.scaled_shape;
         let isometry2d = Isometry2d::new(
@@ -93,13 +104,19 @@ impl RenderCollider {
             },
         );
 
+        if !self.aabb_disabled {
+            let center = cache.aabb.center();
+            let size = cache.aabb.extents();
+            gizmos.rect_2d(center, size, self.aabb_color);
+        }
+
         if !self.collider_disabled {
             render_shape(self, gizmos, shape.as_ref(), isometry2d);
         }
 
         if !self.rotation_disabled {
             let half_extents = if let TypedShape::HalfSpace(s) = shape.as_typed_shape() {
-                (s.normal * self.normal_scale) * 0.5
+                s.normal * self.normal_scale
             } else {
                 cache.scaled_local_aabb.half_extents()
             };
@@ -108,6 +125,27 @@ impl RenderCollider {
                 isometry2d * Vec2::new(0.0, half_extents.y * 0.8),
                 self.rotation_color,
             );
+        }
+
+        if !self.unchanged_in_bvh_disabled && data.unchanged_in_bvh() {
+            let top_left;
+            let top_right;
+            let bottom_right;
+            let bottom_left;
+            if let TypedShape::HalfSpace(s) = shape.as_typed_shape() {
+                let half_extents = Vec2::splat((s.normal * self.normal_scale).length());
+                top_left = isometry2d * Vec2::new(-half_extents.x, half_extents.y);
+                top_right = isometry2d * half_extents;
+                bottom_right = isometry2d * Vec2::new(half_extents.x, -half_extents.y);
+                bottom_left = isometry2d * -half_extents;
+            } else {
+                top_left = Vec2::new(cache.aabb.mins.x, cache.aabb.maxs.y);
+                top_right = cache.aabb.maxs;
+                bottom_right = Vec2::new(cache.aabb.maxs.x, cache.aabb.mins.y);
+                bottom_left = cache.aabb.mins;
+            };
+            gizmos.line_2d(bottom_left, top_right, self.unchanged_in_bvh_color);
+            gizmos.line_2d(bottom_right, top_left, self.unchanged_in_bvh_color);
         }
     }
 }

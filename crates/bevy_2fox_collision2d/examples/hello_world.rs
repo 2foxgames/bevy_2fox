@@ -173,6 +173,7 @@ fn startup(
         MeshMaterial2d(materials.add(Color::BLACK)),
         Collider::new(SharedShape::new(heightfield)),
         CollisionLayers::filters_only(CollisionMask::LAYER_1),
+        CollisionEvents::all(),
         TransformFixedInterpolation::default(),
         Transform::from_xyz(0.0, Y_EXTENT * 1.5, 0.0),
     ));
@@ -236,6 +237,7 @@ fn startup(
                 MeshMaterial2d(materials.add(Color::BLACK)),
                 Collider::new(shape),
                 CollisionLayers::filters_only(CollisionMask::LAYER_1),
+                CollisionEvents::all(),
                 TransformFixedInterpolation::default(),
                 Transform::from_xyz(
                     // Distribute shapes from -X_EXTENT/2 to +X_EXTENT/2.
@@ -246,6 +248,12 @@ fn startup(
             ))
             .id();
         commands.entity(entity).insert(ChangeColorOf(entity));
+        if i == 0 {
+            commands
+                .entity(entity)
+                .observe(|_: On<CollisionStart>| info!("Top left ball CollisionStart"))
+                .observe(|_: On<CollisionEnd>| info!("Top left ball CollisionEnd"));
+        }
     }
 
     let lower_shapes = [
@@ -305,6 +313,7 @@ fn startup(
                 RotateZ,
                 Collider::new(shape),
                 CollisionLayers::filters_only(CollisionMask::LAYER_1),
+                CollisionEvents::all(),
                 TransformFixedInterpolation::default(),
                 Transform::from_xyz(
                     // Distribute shapes from -X_EXTENT/2 to +X_EXTENT/2.
@@ -390,22 +399,26 @@ fn move_ground_to_input(
     let (mut transform, mut sprite) = ground.into_inner();
 
     let pointer_position;
+    let translation_y;
     if let Some(touch) = touches.iter().next()
         && let Ok(world_position) = camera.viewport_to_world_2d(camera_transform, touch.position())
     {
         pointer_position = touch.position();
-        transform.translation.y = world_position.y;
+        translation_y = world_position.y;
     } else if let Some(cursor_position) = window.cursor_position()
         && let Ok(world_position) = camera.viewport_to_world_2d(camera_transform, cursor_position)
     {
         pointer_position = cursor_position;
-        transform.translation.y = world_position.y;
+        translation_y = world_position.y;
     } else {
         return;
     }
 
     let size = window.size();
     sprite.custom_size = Some(Vec2::new(size.x, size.y - pointer_position.y));
+    if transform.translation.y != translation_y {
+        transform.translation.y = translation_y;
+    }
 }
 
 #[derive(Component)]

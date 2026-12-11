@@ -1,28 +1,16 @@
 use crate::prelude::*;
 use bevy::{ecs::entity::EntityHashSet, prelude::*};
+use bitflags::bitflags;
 use parry2d::bounding_volume::Aabb;
 use std::{num::NonZeroU32, sync::Arc};
 
-#[derive(EntityEvent, Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub struct CollisionStart {
-    #[event_target]
-    pub entity: Entity,
-    pub other: Entity,
-    pub collision_layers: CollisionLayers,
-    pub other_collision_layers: CollisionLayers,
-}
-
-#[derive(EntityEvent, Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub struct CollisionEnd {
-    #[event_target]
-    pub entity: Entity,
-    pub other: Entity,
-    pub collision_layers: CollisionLayers,
-    pub other_collision_layers: Option<CollisionLayers>,
-}
-
 #[derive(Component, Debug, Clone)]
-#[require(ColliderData, CollisionLayers::all(), Transform)]
+#[require(
+    ColliderData,
+    CollisionLayers::all(),
+    CollisionEvents::empty(),
+    Transform
+)]
 pub struct Collider {
     pub shape: SharedShape,
     pub scaled_shape_subdivision: Option<NonZeroU32>,
@@ -37,6 +25,32 @@ impl Collider {
     }
 }
 
+bitflags! {
+    #[derive(Component, Debug, Default, Clone, Copy, PartialEq, Eq, Hash)]
+    pub struct CollisionEvents: u8 {
+        const START  = 1 << 0;
+        const END    = 1 << 1;
+    }
+}
+
+/// Only triggered if the [`Entity`] has the [`CollisionEvents`] [`Component`] and
+/// [`CollisionEvents::START`] flag is set.
+#[derive(EntityEvent, Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct CollisionStart {
+    #[event_target]
+    pub entity: Entity,
+    pub other: Entity,
+}
+
+/// Only triggered if the [`Entity`] has the [`CollisionEvents`] [`Component`] and
+/// [`CollisionEvents::END`] flag is set.
+#[derive(EntityEvent, Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct CollisionEnd {
+    #[event_target]
+    pub entity: Entity,
+    pub other: Entity,
+}
+
 #[derive(Component, Debug, Clone)]
 pub struct ColliderData {
     cache: Option<ColliderCache>,
@@ -45,6 +59,7 @@ pub struct ColliderData {
     scale: Vec2,
     pub(super) leaf_index: Option<u32>,
     scaled_shape_subdivision: Option<NonZeroU32>,
+    pub(super) unchanged_in_bvh: bool,
 }
 
 impl Default for ColliderData {
@@ -56,6 +71,7 @@ impl Default for ColliderData {
             scale: Vec2::ONE,
             leaf_index: None,
             scaled_shape_subdivision: None,
+            unchanged_in_bvh: false,
         }
     }
 }
@@ -71,6 +87,10 @@ impl ColliderData {
 
     pub fn leaf_index(&self) -> Option<u32> {
         self.leaf_index
+    }
+
+    pub fn unchanged_in_bvh(&self) -> bool {
+        self.unchanged_in_bvh
     }
 
     pub fn update_cache(

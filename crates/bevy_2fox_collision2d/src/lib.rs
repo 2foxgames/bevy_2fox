@@ -18,7 +18,9 @@ pub mod render_collider;
 pub mod world;
 
 pub mod prelude {
-    pub use super::{CollisionPlugin, collider::*, layer::*, world::*};
+    pub use super::{
+        CollisionPlugin, CollisionSettings, CollisionSystems, collider::*, layer::*, world::*,
+    };
     pub use bevy::math::{IVec2, Vec2};
     pub use parry2d::{
         math::{Pose2, Rot2},
@@ -37,8 +39,12 @@ pub mod prelude {
 //            in 2D.
 const CHANGE_DETECTION_ENABLED: bool = false;
 
-#[derive(SystemSet, Debug, Default, Clone, Copy, PartialEq, Eq, Hash)]
-pub struct CollisionSystems;
+/// This set exists in [`FixedPostUpdate`].
+#[derive(SystemSet, Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum CollisionSystems {
+    Prepare,
+    UpdateAndTriggerEvents,
+}
 
 pub struct CollisionPlugin {
     pub optimize_incremental: usize,
@@ -64,47 +70,70 @@ impl Plugin for CollisionPlugin {
             bvh: Bvh::default(),
             optimize_incremental: self.optimize_incremental,
         })
+        .configure_sets(
+            FixedPostUpdate,
+            (
+                CollisionSystems::Prepare,
+                CollisionSystems::UpdateAndTriggerEvents,
+            )
+                .chain(),
+        )
         .add_systems(
             FixedPostUpdate,
-            (sync_collider_global_transforms, update)
-                .chain()
-                .in_set(CollisionSystems),
+            (
+                prepare.in_set(CollisionSystems::Prepare),
+                update_and_trigger_events.in_set(CollisionSystems::UpdateAndTriggerEvents),
+            )
+                .chain(),
         );
     }
 }
 
 #[allow(clippy::type_complexity)]
-fn sync_collider_global_transforms(
+fn prepare(
     colliders: Query<
-        (Entity, &mut GlobalTransform),
-        (With<Collider>, With<CollisionLayers>, With<Transform>),
+        (
+            Entity,
+            &mut ColliderData,
+            &mut GlobalTransform,
+            Ref<Collider>,
+            Ref<CollisionLayers>,
+        ),
+        With<Transform>,
     >,
     child_ofs: Query<&ChildOf>,
     changed_transforms: Query<(), Changed<Transform>>,
     transform_helper: TransformHelper,
 ) {
-    for (entity, mut global_transform) in colliders {
-        let mut update = changed_transforms.contains(entity);
+    for (entity, mut collider_data, mut global_transform, collider, collision_layers) in colliders {
+        let mut update_global_transform = changed_transforms.contains(entity);
 
-        if !update {
+        if !update_global_transform {
             for ancestor in child_ofs.iter_ancestors(entity) {
-                update |= changed_transforms.contains(ancestor);
-                if update {
+                update_global_transform |= changed_transforms.contains(ancestor);
+                if update_global_transform {
                     break;
                 }
             }
         }
 
-        if update
+        if update_global_transform
             && let Ok(computed_global_transform) = transform_helper.compute_global_transform(entity)
         {
             *global_transform = computed_global_transform;
+        }
+
+        let unchanged_in_bvh =
+            !update_global_transform && !collider.is_changed() && !collision_layers.is_changed();
+
+        if unchanged_in_bvh != collider_data.unchanged_in_bvh {
+            collider_data.unchanged_in_bvh = unchanged_in_bvh;
         }
     }
 }
 
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
-fn update(
+fn update_and_trigger_events(
     entities: &Entities,
     mut collision_world: ResMut<CollisionWorld>,
     settings: Res<CollisionSettings>,
@@ -128,7 +157,11 @@ fn update(
         >,
         Query<(Entity, &ColliderData)>,
         Query<
-            (&mut ColliderData, Option<&CollisionLayers>),
+            (
+                &mut ColliderData,
+                Option<&CollisionLayers>,
+                Option<&CollisionEvents>,
+            ),
             (With<Collider>, With<GlobalTransform>),
         >,
     )>,
@@ -150,6 +183,7 @@ fn update(
         did_changes = true;
         if let Ok(mut collider_data) = collider_params_p0.get_mut(entity) {
             collider_data.leaf_index = None;
+            collider_data.unchanged_in_bvh = false;
             for other in collider_data.collisions.drain() {
                 intersection_candidates.push(IntersectionCheck::Outdated((entity, other)));
             }
@@ -161,38 +195,37 @@ fn update(
         collider_params.p1()
     {
         let leaf_index = entity.index_u32();
+        let mut remove = true;
+
         if let Some(collider_data) = &mut collider_data
             && let Some(collider) = collider
             && let Some(global_transform) = global_transform
         {
-            did_changes = true;
+            remove = collision_layers.is_none() && bvh.leaf_node(leaf_index).is_some();
 
-            let cache = collider_data.update_cache(
-                collider,
-                global_transform,
-                settings.scaled_shape_subdivision,
-            );
+            if !remove && !collider_data.unchanged_in_bvh() {
+                did_changes = true;
 
-            let insert = collision_layers.map(|cl| cl.is_any()).unwrap_or_default();
+                let cache = collider_data.update_cache(
+                    collider,
+                    global_transform,
+                    settings.scaled_shape_subdivision,
+                );
 
-            if insert {
                 bvh.insert_or_update_partially(cache.aabb, leaf_index, 0.0);
                 collider_data.leaf_index = Some(leaf_index);
-            } else {
-                collider_data.leaf_index = None;
-                for other in collider_data.collisions.drain() {
-                    intersection_candidates.push(IntersectionCheck::Outdated((entity, other)));
-                }
-                bvh.remove(leaf_index);
             }
-        } else if bvh.leaf_node(leaf_index).is_none() {
+        }
+
+        if remove {
             did_changes = true;
             if let Some(mut collider_data) = collider_data {
                 collider_data.leaf_index = None;
+                collider_data.unchanged_in_bvh = false;
                 for other in collider_data.collisions.drain() {
                     intersection_candidates.push(IntersectionCheck::Outdated((entity, other)));
                 }
-            };
+            }
             bvh.remove(leaf_index);
         }
     }
@@ -213,8 +246,10 @@ fn update(
     }
 
     for (entity, collider_data) in collider_params.p2() {
-        for other in &collider_data.collisions {
-            intersection_candidates.push(IntersectionCheck::Outdated((entity, *other)));
+        if !collider_data.unchanged_in_bvh() {
+            for other in &collider_data.collisions {
+                intersection_candidates.push(IntersectionCheck::Outdated((entity, *other)));
+            }
         }
     }
 
@@ -239,13 +274,17 @@ fn update(
             IntersectionCheck::New((entity_1, entity_2)) => {
                 let Ok(
                     [
-                        (mut collider_data_1, Some(collision_layers_1)),
-                        (mut collider_data_2, Some(collision_layers_2)),
+                        (mut collider_data_1, Some(collision_layers_1), collision_events_1),
+                        (mut collider_data_2, Some(collision_layers_2), collision_events_2),
                     ],
                 ) = collider_params_p3.get_many_mut([entity_1, entity_2])
                 else {
                     continue;
                 };
+
+                if collider_data_1.unchanged_in_bvh() && collider_data_2.unchanged_in_bvh() {
+                    continue;
+                }
 
                 let can_intersect_1_to_2 = collision_layers_1.interacts_with(*collision_layers_2);
                 let can_intersect_2_to_1 = collision_layers_2.interacts_with(*collision_layers_1);
@@ -283,21 +322,25 @@ fn update(
                 if intersecting {
                     if can_intersect_1_to_2 && !collider_data_1_contains_2 {
                         collider_data_1.collisions.insert(entity_2);
-                        commands.trigger(CollisionStart {
-                            entity: entity_1,
-                            other: entity_2,
-                            collision_layers: *collision_layers_1,
-                            other_collision_layers: *collision_layers_2,
-                        });
+                        if let Some(collision_events_1) = collision_events_1
+                            && collision_events_1.contains(CollisionEvents::START)
+                        {
+                            commands.trigger(CollisionStart {
+                                entity: entity_1,
+                                other: entity_2,
+                            });
+                        }
                     }
                     if can_intersect_2_to_1 && !collider_data_2_contains_1 {
                         collider_data_2.collisions.insert(entity_1);
-                        commands.trigger(CollisionStart {
-                            entity: entity_2,
-                            other: entity_1,
-                            collision_layers: *collision_layers_2,
-                            other_collision_layers: *collision_layers_1,
-                        });
+                        if let Some(collision_events_2) = collision_events_2
+                            && collision_events_2.contains(CollisionEvents::START)
+                        {
+                            commands.trigger(CollisionStart {
+                                entity: entity_2,
+                                other: entity_1,
+                            });
+                        }
                     }
                 }
             }
@@ -305,9 +348,20 @@ fn update(
             IntersectionCheck::Outdated((entity_1, entity_2)) => {
                 let mut intersecting = false;
 
-                if let Ok((cd_1, Some(cl_1))) = collider_params_p3.get(entity_1)
+                let cdl_1 = collider_params_p3.get(entity_1);
+                let cdl_2 = collider_params_p3.get(entity_2);
+
+                let collider_data_1_contains_2 = cdl_1
+                    .map(|(cd, _, _)| cd.collisions.contains(&entity_2))
+                    .unwrap_or_default();
+                let collider_data_2_contains_1 = cdl_2
+                    .map(|(cd, _, _)| cd.collisions.contains(&entity_1))
+                    .unwrap_or_default();
+
+                if (collider_data_1_contains_2 || collider_data_2_contains_1)
+                    && let Ok((cd_1, Some(cl_1), _)) = cdl_1
                     && let Some(cache_1) = cd_1.cache()
-                    && let Ok((cd_2, Some(cl_2))) = collider_params_p3.get(entity_2)
+                    && let Ok((cd_2, Some(cl_2), _)) = cdl_2
                     && let Some(cache_2) = cd_2.cache()
                 {
                     let can_intersect_1_to_2 = cl_1.interacts_with(*cl_2);
@@ -333,37 +387,31 @@ fn update(
                 }
 
                 if !intersecting {
-                    if let Ok((mut cd_1, cl_1)) = collider_params_p3.get_mut(entity_1)
-                        && cd_1.collisions.remove(&entity_2)
+                    if collider_data_1_contains_2
+                        && let Ok((mut cd_1, _, ce_1)) = collider_params_p3.get_mut(entity_1)
                     {
-                        let collision_layers = cl_1.copied().unwrap_or_else(CollisionLayers::none);
-                        let other_collision_layers = collider_params_p3
-                            .get(entity_2)
-                            .ok()
-                            .and_then(|(_, cl)| cl)
-                            .copied();
-                        commands.trigger(CollisionEnd {
-                            entity: entity_1,
-                            other: entity_2,
-                            collision_layers,
-                            other_collision_layers,
-                        });
+                        cd_1.collisions.remove(&entity_2);
+                        if let Some(ce_1) = ce_1
+                            && ce_1.contains(CollisionEvents::END)
+                        {
+                            commands.trigger(CollisionEnd {
+                                entity: entity_1,
+                                other: entity_2,
+                            });
+                        }
                     }
-                    if let Ok((mut cd_2, cl_2)) = collider_params_p3.get_mut(entity_2)
-                        && cd_2.collisions.remove(&entity_1)
+                    if collider_data_2_contains_1
+                        && let Ok((mut cd_2, _, ce_2)) = collider_params_p3.get_mut(entity_2)
                     {
-                        let collision_layers = cl_2.copied().unwrap_or_else(CollisionLayers::none);
-                        let other_collision_layers = collider_params_p3
-                            .get(entity_1)
-                            .ok()
-                            .and_then(|(_, cl)| cl)
-                            .copied();
-                        commands.trigger(CollisionEnd {
-                            entity: entity_2,
-                            other: entity_1,
-                            collision_layers,
-                            other_collision_layers,
-                        });
+                        cd_2.collisions.remove(&entity_1);
+                        if let Some(ce_2) = ce_2
+                            && ce_2.contains(CollisionEvents::END)
+                        {
+                            commands.trigger(CollisionEnd {
+                                entity: entity_2,
+                                other: entity_1,
+                            });
+                        }
                     }
                 }
             }
