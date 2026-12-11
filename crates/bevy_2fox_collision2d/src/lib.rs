@@ -29,6 +29,12 @@ pub mod prelude {
     pub use super::render_collider::*;
 }
 
+// Documentation from parry2d:
+//
+// NOTE PERF: change detection doesn’t make a huge difference in 2D (it can
+//            occasionally even make it slower!) Once we support a static/dynamic tree
+//            instead of a single tree, we might want to fully disable change detection
+//            in 2D.
 const CHANGE_DETECTION_ENABLED: bool = false;
 
 #[derive(SystemSet, Debug, Default, Clone, Copy, PartialEq, Eq, Hash)]
@@ -169,7 +175,7 @@ fn update(
             let insert = collision_layers.map(|cl| cl.is_any()).unwrap_or_default();
 
             if insert {
-                bvh.insert(cache.aabb, leaf_index);
+                bvh.insert_or_update_partially(cache.aabb, leaf_index, 0.0);
             } else {
                 bvh.remove(leaf_index);
                 for other in collider_data.collisions.drain() {
