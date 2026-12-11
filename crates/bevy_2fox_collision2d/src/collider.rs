@@ -43,6 +43,7 @@ pub struct ColliderData {
     pub(super) collisions: EntityHashSet,
     shape: Option<SharedShape>,
     scale: Vec2,
+    pub(super) leaf_index: Option<u32>,
     scaled_shape_subdivision: Option<NonZeroU32>,
 }
 
@@ -53,6 +54,7 @@ impl Default for ColliderData {
             collisions: EntityHashSet::default(),
             shape: None,
             scale: Vec2::ONE,
+            leaf_index: None,
             scaled_shape_subdivision: None,
         }
     }
@@ -65,6 +67,10 @@ impl ColliderData {
 
     pub fn collisions(&self) -> &EntityHashSet {
         &self.collisions
+    }
+
+    pub fn leaf_index(&self) -> Option<u32> {
+        self.leaf_index
     }
 
     pub fn update_cache(

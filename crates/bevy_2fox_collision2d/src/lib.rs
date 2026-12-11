@@ -148,12 +148,13 @@ fn update(
     let mut collider_params_p0 = collider_params.p0();
     for entity in removed_colliders.read() {
         did_changes = true;
-        bvh.remove(entity.index_u32());
         if let Ok(mut collider_data) = collider_params_p0.get_mut(entity) {
+            collider_data.leaf_index = None;
             for other in collider_data.collisions.drain() {
                 intersection_candidates.push(IntersectionCheck::Outdated((entity, other)));
             }
         };
+        bvh.remove(entity.index_u32());
     }
 
     for (entity, mut collider_data, collider, collision_layers, global_transform) in
@@ -176,20 +177,23 @@ fn update(
 
             if insert {
                 bvh.insert_or_update_partially(cache.aabb, leaf_index, 0.0);
+                collider_data.leaf_index = Some(leaf_index);
             } else {
-                bvh.remove(leaf_index);
+                collider_data.leaf_index = None;
                 for other in collider_data.collisions.drain() {
                     intersection_candidates.push(IntersectionCheck::Outdated((entity, other)));
                 }
+                bvh.remove(leaf_index);
             }
         } else if bvh.leaf_node(leaf_index).is_none() {
             did_changes = true;
-            bvh.remove(leaf_index);
             if let Some(mut collider_data) = collider_data {
+                collider_data.leaf_index = None;
                 for other in collider_data.collisions.drain() {
                     intersection_candidates.push(IntersectionCheck::Outdated((entity, other)));
                 }
             };
+            bvh.remove(leaf_index);
         }
     }
 
@@ -216,11 +220,11 @@ fn update(
 
     bvh.traverse_bvtt_single_tree::<CHANGE_DETECTION_ENABLED>(
         bvh_workspace,
-        &mut |leaf_id_1, leaf_id_2| {
-            let Some(entity_index_1) = EntityIndex::from_raw_u32(leaf_id_1) else {
+        &mut |leaf_index_1, leaf_index_2| {
+            let Some(entity_index_1) = EntityIndex::from_raw_u32(leaf_index_1) else {
                 return;
             };
-            let Some(entity_index_2) = EntityIndex::from_raw_u32(leaf_id_2) else {
+            let Some(entity_index_2) = EntityIndex::from_raw_u32(leaf_index_2) else {
                 return;
             };
             let entity_1 = entities.resolve_from_index(entity_index_1);
