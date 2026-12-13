@@ -4,9 +4,6 @@ pub use bevy_2fox_async_ecs as async_ecs;
 #[cfg(feature = "audio_no_default")]
 pub use bevy_2fox_audio as audio;
 
-#[cfg(feature = "collision2d_no_default")]
-pub use bevy_2fox_collision2d as collision2d;
-
 #[cfg(feature = "fixed_interpolation_no_default")]
 pub use bevy_2fox_fixed_interpolation as fixed_interpolation;
 
@@ -29,9 +26,6 @@ pub mod prelude {
 
     #[cfg(feature = "audio_no_default")]
     pub use bevy_2fox_audio::prelude::*;
-
-    #[cfg(feature = "collision2d_no_default")]
-    pub use bevy_2fox_collision2d::prelude::*;
 
     #[cfg(feature = "fixed_interpolation_no_default")]
     pub use bevy_2fox_fixed_interpolation::prelude::*;
