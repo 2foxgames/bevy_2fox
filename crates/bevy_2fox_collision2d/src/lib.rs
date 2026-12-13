@@ -202,16 +202,13 @@ fn update_and_trigger_events(
             && let Some(global_transform) = global_transform
         {
             remove = collision_layers.is_none() && bvh.leaf_node(leaf_index).is_some();
-
             if !remove && !collider_data.unchanged_in_bvh() {
                 did_changes = true;
-
                 let cache = collider_data.update_cache(
                     collider,
                     global_transform,
                     settings.scaled_shape_subdivision,
                 );
-
                 bvh.insert_or_update_partially(cache.aabb, leaf_index, 0.0);
                 collider_data.leaf_index = Some(leaf_index);
             }
