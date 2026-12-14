@@ -1,6 +1,6 @@
 [package]
 name = "bevy_2fox"
-version = "0.2.0"
+version = "0.3.0"
 edition = "2024"
 
 [workspace]
@@ -14,11 +14,13 @@ bitflags = "2.13.2"
 futures = "0.3.34"
 raw-window-handle = "0.6.2"
 rodio = "0.23.0"
+rapier2d = { version = "0.36.1", default-features = false }
 sdl3 = "0.23.0"
 
 bevy_2fox_async_ecs.path = "crates/bevy_2fox_async_ecs"
 bevy_2fox_fixed_interpolation.path = "crates/bevy_2fox_fixed_interpolation"
 bevy_2fox_pointer_order.path = "crates/bevy_2fox_pointer_order"
+bevy_2fox_rapier2d.path = "crates/bevy_2fox_rapier2d"
 bevy_2fox_time_smoothing.path = "crates/bevy_2fox_time_smoothing"
 bevy_2fox_audio.path = "crates/bevy_2fox_audio"
 bevy_2fox_sdl3.path = "crates/bevy_2fox_sdl3"
@@ -34,20 +36,27 @@ default_app = ["async_ecs", "time_smoothing"]
 mobile = ["pointer_order"]
 
 async_ecs_no_default = ["bevy_2fox_async_ecs"]
-async_ecs = ["async_ecs_no_default"]
+async_ecs = ["async_ecs_no_default", "bevy_2fox_async_ecs/default"]
 
 fixed_interpolation_no_default = ["bevy_2fox_fixed_interpolation"]
-fixed_interpolation = ["fixed_interpolation_no_default", "transform_fixed_interpolation"]
-transform_fixed_interpolation = ["bevy_2fox_fixed_interpolation/transform"]
+fixed_interpolation = ["fixed_interpolation_no_default", "bevy_2fox_fixed_interpolation/default"]
+transform_fixed_interpolation = [
+    "fixed_interpolation_no_default",
+    "bevy_2fox_fixed_interpolation/transform",
+]
 
 pointer_order_no_default = ["bevy_2fox_pointer_order"]
-pointer_order = ["pointer_order_no_default"]
+pointer_order = ["pointer_order_no_default", "bevy_2fox_pointer_order/default"]
+
+rapier2d_no_default = ["bevy_2fox_rapier2d"]
+rapier2d = ["rapier2d_no_default", "bevy_2fox_rapier2d/default"]
+rapier2d_debug_render = ["rapier2d_no_default", "bevy_2fox_rapier2d/debug_render"]
 
 time_smoothing_no_default = ["bevy_2fox_time_smoothing"]
-time_smoothing = ["time_smoothing_no_default"]
+time_smoothing = ["time_smoothing_no_default", "bevy_2fox_time_smoothing/default"]
 
 audio_no_default = ["bevy_2fox_audio"]
-audio = ["audio_no_default", "vorbis"]
+audio = ["audio_no_default", "bevy_2fox_audio/default"]
 aac = ["bevy_2fox_audio/aac"]
 flac = ["bevy_2fox_audio/flac"]
 mp3 = ["bevy_2fox_audio/mp3"]
@@ -60,7 +69,7 @@ vorbis = ["bevy_2fox_audio/vorbis"]
 wav = ["bevy_2fox_audio/wav"]
 
 sdl3_no_default = ["bevy_2fox_sdl3"]
-sdl3 = ["sdl3_no_default"]
+sdl3 = ["sdl3_no_default", "bevy_2fox_sdl3/default"]
 
 [dependencies]
 bevy.workspace = true
@@ -68,6 +77,7 @@ bevy_2fox_async_ecs = { workspace = true, default-features = false, optional = t
 bevy_2fox_audio = { workspace = true, default-features = false, optional = true }
 bevy_2fox_fixed_interpolation = { workspace = true, default-features = false, optional = true }
 bevy_2fox_pointer_order = { workspace = true, default-features = false, optional = true }
+bevy_2fox_rapier2d = { workspace = true, default-features = false, optional = true }
 bevy_2fox_sdl3 = { workspace = true, default-features = false, optional = true }
 bevy_2fox_time_smoothing = { workspace = true, default-features = false, optional = true }
 

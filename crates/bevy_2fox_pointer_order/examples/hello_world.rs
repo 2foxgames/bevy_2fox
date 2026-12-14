@@ -3,8 +3,7 @@ use bevy_2fox_pointer_order::prelude::*;
 
 fn main() {
     App::new()
-        .add_plugins(DefaultPlugins)
-        .add_plugins(PointerOrderPlugin)
+        .add_plugins((DefaultPlugins, PointerOrderPlugin))
         .add_systems(Update, print_pointer_order)
         .run();
 }
