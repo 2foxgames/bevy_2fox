@@ -35,8 +35,7 @@ impl RapierRigidBody {
             rb_position = *rb.position();
         };
         if let Some(mut transform) = world.get_mut::<Transform>(cx.entity) {
-            update_transform_with_pose(&mut transform, &rb_position);
-            transform.translation.z = z_index;
+            *transform = pose_to_transform(&rb_position, z_index);
         }
     }
 

@@ -1,0 +1,13 @@
+[package]
+name = "bevy_2fox_relationship"
+version = "0.4.0"
+edition = "2024"
+
+[features]
+default = []
+
+[dependencies]
+bevy.workspace = true
+
+[lints]
+workspace = true

@@ -16,12 +16,14 @@ pub fn transform_to_pose(transform: &Transform) -> Pose {
     }
 }
 
-pub fn update_transform_with_pose(transform: &mut Transform, pose: &Pose) {
+pub fn pose_to_transform(pose: &Pose, z_index: f32) -> Transform {
     let Pose {
         rotation,
         translation,
     } = pose;
-    transform.translation = translation.extend(transform.translation.z);
-    transform.rotation = Quat::from_rotation_z(rotation.angle());
-    transform.scale = Vec3::ONE;
+    Transform {
+        translation: translation.extend(z_index),
+        rotation: Quat::from_rotation_z(rotation.angle()),
+        scale: Vec3::ONE,
+    }
 }

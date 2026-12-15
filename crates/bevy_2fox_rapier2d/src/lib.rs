@@ -24,7 +24,7 @@ pub mod prelude {
         collider::*,
         event::*,
         rigid_body::*,
-        util::{transform_to_pose, update_transform_with_pose},
+        util::{pose_to_transform, transform_to_pose},
         world::*,
     };
     pub use bevy::prelude::Rot2 as BevyRot2;
@@ -135,28 +135,28 @@ fn step(
         can_recive: bool,
     }
     let collision_entity = |ch| {
-        physics_world.colliders.get(ch).and_then(|c| {
-            let ce = CollisionEntity {
-                entity: user_data_to_entity(c.user_data)?,
-                can_recive: c.active_events().contains(ActiveEvents::COLLISION_EVENTS),
-            };
+        let c = physics_world.colliders.get(ch)?;
+        let can_recive = c.active_events().contains(ActiveEvents::COLLISION_EVENTS);
 
-            if !ce.can_recive {
-                return Some(ce);
-            }
-
-            let collider_roundtrip_success = colliders.get(ce.entity).is_ok_and(|c| c.handle == ch);
+        if let Some(entity) = user_data_to_entity(c.user_data) {
+            let collider_roundtrip_success = colliders.get(entity).is_ok_and(|rc| rc.handle == ch);
             if collider_roundtrip_success {
-                return Some(ce);
+                return Some(CollisionEntity { entity, can_recive });
             }
+        }
 
-            let rigid_body_roundtrip_success = rigid_bodies
-                .get(ce.entity)
-                .ok()
-                .zip(c.parent())
-                .is_some_and(|(rb, rbh)| rb.handle == rbh);
-            rigid_body_roundtrip_success.then_some(ce)
-        })
+        if let Some(rbh) = c.parent()
+            && let Some(rb) = physics_world.bodies.get(rbh)
+            && let Some(entity) = user_data_to_entity(rb.user_data)
+        {
+            let rigid_body_roundtrip_success =
+                rigid_bodies.get(entity).is_ok_and(|rrb| rrb.handle == rbh);
+            if rigid_body_roundtrip_success {
+                return Some(CollisionEntity { entity, can_recive });
+            }
+        }
+
+        None
     };
     while let Ok(event) = collision_event_rx.try_recv() {
         let ch1 = event.collider1();
@@ -205,19 +205,17 @@ fn sync_bevy(
         if rbh != rrb.handle {
             continue;
         }
-        update_transform_with_pose(&mut transform, rb.position());
+        *transform = pose_to_transform(rb.position(), rrb.z_index);
     }
-    for (mut transform, rbh) in transform_params.p1() {
-        let Some(rb) = physics_world.bodies.get(rbh.handle) else {
-            continue;
+    for (mut transform, rrb) in transform_params.p1() {
+        if let Some(rb) = physics_world.bodies.get(rrb.handle) {
+            *transform = pose_to_transform(rb.position(), rrb.z_index);
         };
-        update_transform_with_pose(&mut transform, rb.position());
     }
-    for (mut transform, ch) in transform_params.p2() {
-        let Some(c) = physics_world.colliders.get(ch.handle) else {
-            continue;
+    for (mut transform, rc) in transform_params.p2() {
+        if let Some(c) = physics_world.colliders.get(rc.handle) {
+            *transform = pose_to_transform(c.position(), rc.z_index);
         };
-        update_transform_with_pose(&mut transform, c.position());
     }
 }
 
@@ -227,8 +225,8 @@ fn debug_assert_user_data(
     rigid_bodies: Query<(Entity, &RapierRigidBody)>,
     colliders: Query<(Entity, &RapierCollider)>,
 ) {
-    for (entity, rbh) in rigid_bodies {
-        if let Some(rb) = physics_world.bodies.get(rbh.handle) {
+    for (entity, rb) in rigid_bodies {
+        if let Some(rb) = physics_world.bodies.get(rb.handle) {
             if let Some(entity_from_user_data) = user_data_to_entity(rb.user_data)
                 && entity_from_user_data != entity
             {
@@ -244,8 +242,8 @@ fn debug_assert_user_data(
             );
         }
     }
-    for (entity, ch) in colliders {
-        if let Some(c) = physics_world.colliders.get(ch.handle) {
+    for (entity, c) in colliders {
+        if let Some(c) = physics_world.colliders.get(c.handle) {
             if let Some(entity_from_user_data) = user_data_to_entity(c.user_data)
                 && entity_from_user_data != entity
             {

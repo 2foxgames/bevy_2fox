@@ -13,6 +13,9 @@ pub use bevy_2fox_pointer_order as pointer_order;
 #[cfg(feature = "rapier2d_no_default")]
 pub use bevy_2fox_rapier2d as rapier2d;
 
+#[cfg(feature = "relationship_no_default")]
+pub use bevy_2fox_relationship as relationship;
+
 #[cfg(feature = "sdl3_no_default")]
 pub use bevy_2fox_sdl3 as sdl3;
 
@@ -38,6 +41,9 @@ pub mod prelude {
 
     #[cfg(feature = "rapier2d_no_default")]
     pub use bevy_2fox_rapier2d::prelude::*;
+
+    #[cfg(feature = "relationship_no_default")]
+    pub use bevy_2fox_relationship::prelude::*;
 
     #[cfg(feature = "sdl3_no_default")]
     pub use bevy_2fox_sdl3::Sdl3Plugin;

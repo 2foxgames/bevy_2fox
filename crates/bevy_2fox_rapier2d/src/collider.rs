@@ -35,8 +35,7 @@ impl RapierCollider {
             c_position = *c.position();
         };
         if let Some(mut transform) = world.get_mut::<Transform>(cx.entity) {
-            update_transform_with_pose(&mut transform, &c_position);
-            transform.translation.z = z_index;
+            *transform = pose_to_transform(&c_position, z_index);
         }
     }
 
