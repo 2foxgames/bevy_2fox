@@ -11,9 +11,9 @@ pub struct RapierCollisionEvent {
 }
 
 #[derive(Deref, DerefMut)]
-pub(super) struct CollisionEventSender(pub mpsc::Sender<CollisionEvent>);
+pub struct RapierCollisionEventSender(pub mpsc::Sender<CollisionEvent>);
 
-impl EventHandler for CollisionEventSender {
+impl EventHandler for RapierCollisionEventSender {
     fn handle_collision_event(
         &self,
         _bodies: &RigidBodySet,

@@ -48,6 +48,8 @@ pub enum RapierSystems {
 pub struct RapierPlugin {
     schedule: Interned<dyn ScheduleLabel>,
     physics_world_builder: Box<dyn Fn() -> PhysicsWorld + Send + Sync + 'static>,
+    physics_hooks:
+        Box<dyn Fn() -> Box<dyn PhysicsHooks + Send + Sync + 'static> + Send + Sync + 'static>,
 }
 
 impl Default for RapierPlugin {
@@ -55,25 +57,29 @@ impl Default for RapierPlugin {
         Self {
             schedule: FixedPostUpdate.intern(),
             physics_world_builder: Box::new(PhysicsWorld::default),
+            physics_hooks: Box::new(|| Box::new(())),
         }
     }
 }
 
 impl Plugin for RapierPlugin {
     fn build(&self, app: &mut App) {
-        app.insert_resource(RapierPhysicsWorld((self.physics_world_builder)()))
-            .configure_sets(
-                self.schedule,
-                (RapierSystems::Step, RapierSystems::SyncBevy).chain(),
+        app.insert_resource(RapierPhysicsWorld {
+            world: (self.physics_world_builder)(),
+            physics_hooks: (self.physics_hooks)(),
+        })
+        .configure_sets(
+            self.schedule,
+            (RapierSystems::Step, RapierSystems::SyncBevy).chain(),
+        )
+        .add_systems(
+            self.schedule,
+            (
+                step.in_set(RapierSystems::Step),
+                sync_bevy.in_set(RapierSystems::SyncBevy),
             )
-            .add_systems(
-                self.schedule,
-                (
-                    step.in_set(RapierSystems::Step),
-                    sync_bevy.in_set(RapierSystems::SyncBevy),
-                )
-                    .chain(),
-            );
+                .chain(),
+        );
 
         #[cfg(debug_assertions)]
         app.add_systems(
@@ -96,21 +102,32 @@ impl RapierPlugin {
         self.physics_world_builder = Box::new(physics_world_builder);
         self
     }
+
+    pub fn physics_hooks<T>(mut self, physics_hooks: T) -> Self
+    where
+        T: Fn() -> Box<dyn PhysicsHooks + Send + Sync + 'static> + Send + Sync + 'static,
+    {
+        self.physics_hooks = Box::new(physics_hooks);
+        self
+    }
 }
 
 fn step(
     mut physics_world: ResMut<RapierPhysicsWorld>,
     rigid_bodies: Query<&RapierRigidBody>,
     colliders: Query<&RapierCollider>,
-    mut channel: Local<Option<(CollisionEventSender, mpsc::Receiver<CollisionEvent>)>>,
+    mut channel: Local<Option<(RapierCollisionEventSender, mpsc::Receiver<CollisionEvent>)>>,
     mut commands: Commands,
 ) {
     let (collision_event_tx, collision_event_rx) = channel.get_or_insert_with(|| {
         let (collision_event_tx, collision_event_rx) = mpsc::channel();
-        (CollisionEventSender(collision_event_tx), collision_event_rx)
+        (
+            RapierCollisionEventSender(collision_event_tx),
+            collision_event_rx,
+        )
     });
 
-    physics_world.step_with_events(&(), collision_event_tx);
+    physics_world.step(collision_event_tx);
 
     #[derive(Clone, Copy)]
     struct CollisionEntity {
