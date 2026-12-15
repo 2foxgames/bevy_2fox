@@ -29,25 +29,32 @@ fn main() {
         .run();
 }
 
-fn startup(mut commands: Commands) {
+fn startup(mut physics_world: ResMut<RapierPhysicsWorld>, mut commands: Commands) {
     commands.spawn(Camera2d);
 
     /* Create the ground. */
+    let ground_collider_handle = physics_world.insert_collider(
+        ColliderBuilder::cuboid(400.0, 10.0).translation(Vec2::new(0.0, -200.0)),
+        None,
+    );
     commands.spawn((
-        InsertRapierCollider {
-            collider: ColliderBuilder::cuboid(400.0, 10.0).translation(Vec2::new(0.0, -200.0)),
+        RapierCollider {
+            handle: ground_collider_handle,
             z_index: -1.0,
         },
         Sprite::sized(Vec2::new(800.0, 20.0)),
     ));
 
     /* Create the bouncing cuboid. */
+    let (cuboid_rigid_body_handle, _) = physics_world.insert(
+        RigidBodyBuilder::dynamic()
+            .translation(Vector::new(0.0, 200.0))
+            .rotation(45.0_f32.to_radians()),
+        ColliderBuilder::cuboid(10.0, 20.0).restitution(0.7),
+    );
     commands.spawn((
-        InsertRapierRigidBody {
-            rigid_body: RigidBodyBuilder::dynamic()
-                .translation(Vector::new(0.0, 200.0))
-                .rotation(45.0_f32.to_radians()),
-            collider: ColliderBuilder::cuboid(10.0, 20.0).restitution(0.7),
+        RapierRigidBody {
+            handle: cuboid_rigid_body_handle,
             z_index: 0.0,
         },
         TransformFixedInterpolation::default(),

@@ -1,24 +1,31 @@
 pub use rapier2d;
 
 use bevy::{
-    ecs::{
-        intern::Interned, lifecycle::HookContext, schedule::ScheduleLabel, world::DeferredWorld,
-    },
+    ecs::{intern::Interned, schedule::ScheduleLabel},
     prelude::*,
 };
 use prelude::*;
 use std::sync::mpsc;
+use util::user_data_to_entity;
 
+pub mod collider;
+pub mod event;
 #[cfg(feature = "debug_render")]
 pub mod render;
+pub mod rigid_body;
+pub mod util;
+pub mod world;
 
 pub mod prelude {
     #[cfg(feature = "debug_render")]
     pub use super::render::*;
     pub use super::{
-        InsertRapierCollider, InsertRapierRigidBody, RapierColliderHandle, RapierCollisionEvent,
-        RapierPhysicsWorld, RapierPlugin, RapierRigidBodyHandles, RapierSystems, transform_to_pose,
-        update_transform_with_pose,
+        RapierPlugin, RapierSystems,
+        collider::*,
+        event::*,
+        rigid_body::*,
+        util::{transform_to_pose, update_transform_with_pose},
+        world::*,
     };
     pub use bevy::prelude::Rot2 as BevyRot2;
     pub use rapier2d::prelude::{self::*, Rot2 as RapierRot2};
@@ -27,7 +34,6 @@ pub mod prelude {
 /// This set exists in [`RapierPlugin::schedule`].
 #[derive(SystemSet, Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum RapierSystems {
-    SyncRapier,
     Step,
     SyncBevy,
 }
@@ -35,8 +41,8 @@ pub enum RapierSystems {
 /// Ensure [`PhysicsWorld::integration_parameters`] [`IntegrationParameters::dt`] is set correct.
 /// [`RigidBody::user_data`] and [`Collider::user_data`] is used by this plugin to track their
 /// entity.
-/// [`RigidBody`] schould be inserted with [`InsertRapierRigidBody`] or [`RapierRigidBodyHandles`].
-/// [`Collider`] schould be inserted with [`InsertRapierCollider`] or [`RapierColliderHandle`].
+/// [`RigidBody`] schould be inserted with [`RapierRigidBody`].
+/// [`Collider`] schould be inserted with [`RapierCollider`].
 /// Only the [`Transform`] is taken into account which means only the root entity schould be a
 /// physics entity.
 pub struct RapierPlugin {
@@ -58,17 +64,11 @@ impl Plugin for RapierPlugin {
         app.insert_resource(RapierPhysicsWorld((self.physics_world_builder)()))
             .configure_sets(
                 self.schedule,
-                (
-                    RapierSystems::SyncRapier,
-                    RapierSystems::Step,
-                    RapierSystems::SyncBevy,
-                )
-                    .chain(),
+                (RapierSystems::Step, RapierSystems::SyncBevy).chain(),
             )
             .add_systems(
                 self.schedule,
                 (
-                    sync_rapier.in_set(RapierSystems::SyncRapier),
                     step.in_set(RapierSystems::Step),
                     sync_bevy.in_set(RapierSystems::SyncBevy),
                 )
@@ -98,38 +98,10 @@ impl RapierPlugin {
     }
 }
 
-fn sync_rapier(
-    mut physics_world: ResMut<RapierPhysicsWorld>,
-    insert_rigid_bodies: Query<(Entity, &InsertRapierRigidBody)>,
-    insert_colliders: Query<(Entity, &InsertRapierCollider)>,
-    mut commands: Commands,
-) {
-    for (entity, insert_rigid_body) in insert_rigid_bodies {
-        let (rbh, ch) = physics_world.insert(
-            insert_rigid_body.rigid_body.build(),
-            insert_rigid_body.collider.build(),
-        );
-        commands
-            .entity(entity)
-            .insert(RapierRigidBodyHandles {
-                rigid_body: rbh,
-                collider: ch,
-            })
-            .remove::<InsertRapierRigidBody>();
-    }
-    for (entity, insert_collider) in insert_colliders {
-        let ch = physics_world.insert_collider(insert_collider.collider.build(), None);
-        commands
-            .entity(entity)
-            .insert(RapierColliderHandle(ch))
-            .remove::<InsertRapierCollider>();
-    }
-}
-
 fn step(
     mut physics_world: ResMut<RapierPhysicsWorld>,
-    rigid_bodies: Query<&RapierRigidBodyHandles>,
-    colliders: Query<&RapierColliderHandle>,
+    rigid_bodies: Query<&RapierRigidBody>,
+    colliders: Query<&RapierCollider>,
     mut channel: Local<Option<(CollisionEventSender, mpsc::Receiver<CollisionEvent>)>>,
     mut commands: Commands,
 ) {
@@ -156,7 +128,7 @@ fn step(
                 return Some(ce);
             }
 
-            let collider_roundtrip_success = colliders.get(ce.entity).is_ok_and(|rch| **rch == ch);
+            let collider_roundtrip_success = colliders.get(ce.entity).is_ok_and(|c| c.handle == ch);
             if collider_roundtrip_success {
                 return Some(ce);
             }
@@ -165,7 +137,7 @@ fn step(
                 .get(ce.entity)
                 .ok()
                 .zip(c.parent())
-                .is_some_and(|(rrbh, rbh)| rrbh.rigid_body == rbh && rrbh.collider == ch);
+                .is_some_and(|(rb, rbh)| rb.handle == rbh);
             rigid_body_roundtrip_success.then_some(ce)
         })
     };
@@ -197,9 +169,12 @@ fn step(
 fn sync_bevy(
     physics_world: Res<RapierPhysicsWorld>,
     mut transform_params: ParamSet<(
-        Query<(&mut Transform, &RapierRigidBodyHandles)>,
-        Query<(&mut Transform, &RapierRigidBodyHandles), Changed<Transform>>,
-        Query<(&mut Transform, &RapierColliderHandle), Changed<Transform>>,
+        Query<(&mut Transform, &RapierRigidBody)>,
+        Query<
+            (&mut Transform, &RapierRigidBody),
+            Or<(Changed<RapierRigidBody>, Changed<Transform>)>,
+        >,
+        Query<(&mut Transform, &RapierCollider), Or<(Changed<RapierCollider>, Changed<Transform>)>>,
     )>,
 ) {
     let mut rigid_body_transforms = transform_params.p0();
@@ -207,24 +182,22 @@ fn sync_bevy(
         let Some(entity) = user_data_to_entity(rb.user_data) else {
             continue;
         };
-        let Ok((mut transform, rrbh)) = rigid_body_transforms.get_mut(entity) else {
+        let Ok((mut transform, rrb)) = rigid_body_transforms.get_mut(entity) else {
             continue;
         };
-        if rbh != rrbh.rigid_body {
+        if rbh != rrb.handle {
             continue;
         }
         update_transform_with_pose(&mut transform, rb.position());
     }
-
     for (mut transform, rbh) in transform_params.p1() {
-        let Some(rb) = physics_world.bodies.get(rbh.rigid_body) else {
+        let Some(rb) = physics_world.bodies.get(rbh.handle) else {
             continue;
         };
         update_transform_with_pose(&mut transform, rb.position());
     }
-
     for (mut transform, ch) in transform_params.p2() {
-        let Some(c) = physics_world.colliders.get(**ch) else {
+        let Some(c) = physics_world.colliders.get(ch.handle) else {
             continue;
         };
         update_transform_with_pose(&mut transform, c.position());
@@ -234,29 +207,28 @@ fn sync_bevy(
 #[cfg(debug_assertions)]
 fn debug_assert_user_data(
     physics_world: Res<RapierPhysicsWorld>,
-    rigid_bodies: Query<(Entity, &RapierRigidBodyHandles)>,
-    colliders: Query<(Entity, &RapierColliderHandle)>,
+    rigid_bodies: Query<(Entity, &RapierRigidBody)>,
+    colliders: Query<(Entity, &RapierCollider)>,
 ) {
     for (entity, rbh) in rigid_bodies {
-        if let Some(rb) = physics_world.bodies.get(rbh.rigid_body) {
+        if let Some(rb) = physics_world.bodies.get(rbh.handle) {
             if let Some(entity_from_user_data) = user_data_to_entity(rb.user_data)
                 && entity_from_user_data != entity
             {
                 error!(
-                    "Entity ({entity}) has the RapierRigidBodyHandles component with a valid \
+                    "Entity ({entity}) has the RapierRigidBody component with a valid \
                     RigidBodyHandle that points to a RigidBody with invalid user_data."
                 );
             }
         } else {
             error!(
-                "Entity ({entity}) has the RapierRigidBodyHandles component with an invalid \
+                "Entity ({entity}) has the RapierRigidBody component with an invalid \
                 RigidBodyHandle."
             );
         }
     }
-
     for (entity, ch) in colliders {
-        if let Some(c) = physics_world.colliders.get(**ch) {
+        if let Some(c) = physics_world.colliders.get(ch.handle) {
             if let Some(entity_from_user_data) = user_data_to_entity(c.user_data)
                 && entity_from_user_data != entity
             {
@@ -272,195 +244,4 @@ fn debug_assert_user_data(
             );
         }
     }
-}
-
-#[derive(Resource, Deref, DerefMut)]
-pub struct RapierPhysicsWorld(PhysicsWorld);
-
-/// On [`Component`] insert the [`Transform`] is set to the [`RigidBodyBuilder::position`].
-/// On [`PhysicsWorld`] insert [`RapierRigidBodyHandles`] is inserted to the entity and this
-/// component is removed.
-/// [`RigidBody::user_data`] and [`Collider::user_data`] is used by this plugin to track their
-/// entity.
-#[derive(Component, Debug)]
-#[require(Transform)]
-#[component(on_insert = insert_rigid_body_on_insert)]
-pub struct InsertRapierRigidBody {
-    pub rigid_body: RigidBodyBuilder,
-    pub collider: ColliderBuilder,
-    /// The [`Transform::translation`] z is set to this value when this component is inserted.
-    /// The other parts of the [`Transform`] come from the [`RigidBodyBuilder::position`].
-    pub z_index: f32,
-}
-
-fn insert_rigid_body_on_insert(mut world: DeferredWorld, cx: HookContext) {
-    let mut entity = world.entity_mut(cx.entity);
-    let Some((rb_position, z_index)) = entity
-        .get::<InsertRapierRigidBody>()
-        .map(|irb| (irb.rigid_body.position, irb.z_index))
-    else {
-        return;
-    };
-    if let Some(mut transform) = entity.get_mut::<Transform>() {
-        update_transform_with_pose(&mut transform, &rb_position);
-        transform.translation.z = z_index;
-    }
-}
-
-/// On [`Component`] insert the [`RigidBody::user_data`] and [`Collider::user_data`] is set to track
-/// their entity.
-/// The [`Transform`] component of an entity with this component is always set to the [`RigidBody`]
-/// [`Pose`] in the [`RapierSystems::SyncBevy`] system set.
-#[derive(Component, Debug, PartialEq, Eq, Hash)]
-#[require(Transform)]
-#[component(on_insert = rigid_body_handle_on_insert, on_discard = rigid_body_handle_on_discard)]
-pub struct RapierRigidBodyHandles {
-    pub rigid_body: RigidBodyHandle,
-    pub collider: ColliderHandle,
-}
-
-fn rigid_body_handle_on_insert(mut world: DeferredWorld, cx: HookContext) {
-    let Some((rbh, ch)) = world
-        .get::<RapierRigidBodyHandles>(cx.entity)
-        .map(|rbh| (rbh.rigid_body, rbh.collider))
-    else {
-        return;
-    };
-    let mut physics_world = world.resource_mut::<RapierPhysicsWorld>();
-    let user_data = entity_to_user_data(cx.entity);
-    if let Some(rb) = physics_world.bodies.get_mut(rbh) {
-        rb.user_data = user_data;
-    };
-    if let Some(c) = physics_world.colliders.get_mut(ch) {
-        c.user_data = user_data;
-    };
-}
-
-fn rigid_body_handle_on_discard(mut world: DeferredWorld, cx: HookContext) {
-    let Some(rbh) = world
-        .get::<RapierRigidBodyHandles>(cx.entity)
-        .map(|rbh| rbh.rigid_body)
-    else {
-        return;
-    };
-    let mut physics_world = world.resource_mut::<RapierPhysicsWorld>();
-    if physics_world.remove_body(rbh).is_none() {
-        error!("Entity contained invalid RapierRigidBodyHandles.");
-    }
-}
-
-/// On [`Component`] insert the [`Transform`] is set to the [`ColliderBuilder::position`].
-/// On [`PhysicsWorld`] insert [`RapierColliderHandle`] is inserted to the entity and this component
-/// is removed.
-/// [`Collider::user_data`] is used by this plugin to track the entity.
-#[derive(Component, Debug)]
-#[require(Transform)]
-#[component(on_insert = insert_collider_on_insert)]
-pub struct InsertRapierCollider {
-    pub collider: ColliderBuilder,
-    /// The [`Transform::translation`] z is set to this value when this component is inserted.
-    /// The other parts of the [`Transform`] come from the [`ColliderBuilder::position`].
-    pub z_index: f32,
-}
-
-fn insert_collider_on_insert(mut world: DeferredWorld, cx: HookContext) {
-    let mut entity = world.entity_mut(cx.entity);
-    let Some((c_position, z_index)) = entity
-        .get::<InsertRapierCollider>()
-        .map(|ic| (ic.collider.position, ic.z_index))
-    else {
-        return;
-    };
-    if let Some(mut transform) = entity.get_mut::<Transform>() {
-        update_transform_with_pose(&mut transform, &c_position);
-        transform.translation.z = z_index;
-    }
-}
-
-/// On [`Component`] insert the [`Collider::user_data`] is set to track their entity.
-/// The [`Transform`] component of an entity with this component is always set to the [`Collider`]
-/// [`Pose`] in the [`RapierSystems::SyncBevy`] system set. The translation z remains unchanged.
-#[derive(Component, Deref, DerefMut, Debug, PartialEq, Eq, Hash)]
-#[require(Transform)]
-#[component(on_insert = collider_handle_on_insert, on_discard = collider_handle_on_discard)]
-pub struct RapierColliderHandle(pub ColliderHandle);
-
-fn collider_handle_on_insert(mut world: DeferredWorld, cx: HookContext) {
-    let Some(ch) = world.get::<RapierColliderHandle>(cx.entity).map(|ch| **ch) else {
-        return;
-    };
-    let mut physics_world = world.resource_mut::<RapierPhysicsWorld>();
-    if let Some(c) = physics_world.colliders.get_mut(ch) {
-        c.user_data = entity_to_user_data(cx.entity);
-    }
-}
-
-fn collider_handle_on_discard(mut world: DeferredWorld, cx: HookContext) {
-    let Some(ch) = world.get::<RapierColliderHandle>(cx.entity).map(|ch| **ch) else {
-        return;
-    };
-    let mut physics_world = world.resource_mut::<RapierPhysicsWorld>();
-    if physics_world.remove_collider(ch).is_none() {
-        error!("Entity contained an invalid RapierColliderHandle.");
-    }
-}
-
-#[derive(EntityEvent, Debug, Copy, Clone)]
-pub struct RapierCollisionEvent {
-    #[event_target]
-    pub entity: Entity,
-    pub other: Option<Entity>,
-    pub event: CollisionEvent,
-}
-
-#[derive(Deref, DerefMut)]
-struct CollisionEventSender(mpsc::Sender<CollisionEvent>);
-
-impl EventHandler for CollisionEventSender {
-    fn handle_collision_event(
-        &self,
-        _bodies: &RigidBodySet,
-        _colliders: &ColliderSet,
-        event: CollisionEvent,
-        _contact_pair: Option<&ContactPair>,
-    ) {
-        let _ = self.send(event);
-    }
-
-    fn handle_contact_force_event(
-        &self,
-        _dt: f32,
-        _bodies: &RigidBodySet,
-        _colliders: &ColliderSet,
-        _contact_pair: &ContactPair,
-        _total_force_magnitude: f32,
-    ) {
-    }
-
-    fn handle_soft_body_tear_event(&self, _soft_bodies: &SoftBodySet, _event: &SoftBodyTearEvent) {}
-}
-
-pub fn entity_to_user_data(entity: Entity) -> u128 {
-    entity.to_bits() as u128
-}
-
-pub fn user_data_to_entity(user_data: u128) -> Option<Entity> {
-    Entity::try_from_bits(user_data.try_into().ok()?)
-}
-
-pub fn transform_to_pose(transform: &Transform) -> Pose {
-    Pose {
-        rotation: RapierRot2::from_angle(transform.rotation.to_euler(EulerRot::XYZ).2),
-        translation: transform.translation.truncate(),
-    }
-}
-
-pub fn update_transform_with_pose(transform: &mut Transform, pose: &Pose) {
-    let Pose {
-        rotation,
-        translation,
-    } = pose;
-    transform.translation = translation.extend(transform.translation.z);
-    transform.rotation = Quat::from_rotation_z(rotation.angle());
-    transform.scale = Vec3::ONE;
 }
