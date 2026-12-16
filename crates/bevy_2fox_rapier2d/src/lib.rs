@@ -200,6 +200,9 @@ fn step(
             }
         }
     }
+    while let Ok(event) = soft_body_tear_event_rx.try_recv() {
+        commands.trigger(RapierSoftBodyTearEvent(event));
+    }
 }
 
 #[allow(clippy::type_complexity)]

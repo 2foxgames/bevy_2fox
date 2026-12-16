@@ -2,7 +2,7 @@ use super::prelude::*;
 use bevy::prelude::*;
 use std::sync::mpsc;
 
-#[derive(EntityEvent, Debug, Copy, Clone)]
+#[derive(EntityEvent, Debug, Clone, Copy)]
 pub struct RapierCollisionEvent {
     #[event_target]
     pub entity: Entity,
@@ -10,13 +10,16 @@ pub struct RapierCollisionEvent {
     pub event: CollisionEvent,
 }
 
-#[derive(EntityEvent, Debug, Copy, Clone)]
+#[derive(EntityEvent, Debug, Clone, Copy)]
 pub struct RapierContactForceEvent {
     #[event_target]
     pub entity: Entity,
     pub other: Option<Entity>,
     pub event: ContactForceEvent,
 }
+
+#[derive(Event, Deref, DerefMut, Debug, Clone)]
+pub struct RapierSoftBodyTearEvent(pub SoftBodyTearEvent);
 
 pub struct RapierEvents {
     pub channel_event_collector: ChannelEventCollector,
