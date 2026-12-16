@@ -9,7 +9,7 @@ pub struct RapierPhysicsWorld {
 }
 
 impl RapierPhysicsWorld {
-    pub fn step(&mut self, collision_event_tx: &RapierCollisionEventSender) {
+    pub fn step(&mut self, collision_event_tx: &dyn EventHandler) {
         self.world
             .step_with_events(&*self.physics_hooks, collision_event_tx);
     }

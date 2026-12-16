@@ -10,29 +10,37 @@ pub struct RapierCollisionEvent {
     pub event: CollisionEvent,
 }
 
-#[derive(Deref, DerefMut)]
-pub struct RapierCollisionEventSender(pub mpsc::Sender<CollisionEvent>);
+#[derive(EntityEvent, Debug, Copy, Clone)]
+pub struct RapierContactForceEvent {
+    #[event_target]
+    pub entity: Entity,
+    pub other: Option<Entity>,
+    pub event: ContactForceEvent,
+}
 
-impl EventHandler for RapierCollisionEventSender {
-    fn handle_collision_event(
-        &self,
-        _bodies: &RigidBodySet,
-        _colliders: &ColliderSet,
-        event: CollisionEvent,
-        _contact_pair: Option<&ContactPair>,
-    ) {
-        let _ = self.send(event);
+pub struct RapierEvents {
+    pub channel_event_collector: ChannelEventCollector,
+    pub collision_event_rx: mpsc::Receiver<CollisionEvent>,
+    pub contact_force_event_rx: mpsc::Receiver<ContactForceEvent>,
+    pub soft_body_tear_event_rx: mpsc::Receiver<SoftBodyTearEvent>,
+}
+
+impl Default for RapierEvents {
+    fn default() -> Self {
+        let (collision_event_tx, collision_event_rx) = mpsc::channel();
+        let (contact_force_event_tx, contact_force_event_rx) = mpsc::channel();
+        let (soft_body_tear_event_tx, soft_body_tear_event_rx) = mpsc::channel();
+        let channel_event_collector = ChannelEventCollector::new(
+            collision_event_tx,
+            contact_force_event_tx,
+            soft_body_tear_event_tx,
+        );
+
+        Self {
+            channel_event_collector,
+            collision_event_rx,
+            contact_force_event_rx,
+            soft_body_tear_event_rx,
+        }
     }
-
-    fn handle_contact_force_event(
-        &self,
-        _dt: f32,
-        _bodies: &RigidBodySet,
-        _colliders: &ColliderSet,
-        _contact_pair: &ContactPair,
-        _total_force_magnitude: f32,
-    ) {
-    }
-
-    fn handle_soft_body_tear_event(&self, _soft_bodies: &SoftBodySet, _event: &SoftBodyTearEvent) {}
 }

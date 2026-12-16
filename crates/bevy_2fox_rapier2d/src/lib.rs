@@ -5,7 +5,6 @@ use bevy::{
     prelude::*,
 };
 use prelude::*;
-use std::sync::mpsc;
 use util::user_data_to_entity;
 
 pub mod collider;
@@ -35,7 +34,7 @@ pub mod prelude {
 #[derive(SystemSet, Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum RapierSystems {
     Step,
-    SyncBevy,
+    Sync,
 }
 
 /// Ensure [`PhysicsWorld::integration_parameters`] [`IntegrationParameters::dt`] is set correct.
@@ -70,13 +69,13 @@ impl Plugin for RapierPlugin {
         })
         .configure_sets(
             self.schedule,
-            (RapierSystems::Step, RapierSystems::SyncBevy).chain(),
+            (RapierSystems::Step, RapierSystems::Sync).chain(),
         )
         .add_systems(
             self.schedule,
             (
                 step.in_set(RapierSystems::Step),
-                sync_bevy.in_set(RapierSystems::SyncBevy),
+                sync.in_set(RapierSystems::Sync),
             )
                 .chain(),
         );
@@ -84,7 +83,7 @@ impl Plugin for RapierPlugin {
         #[cfg(debug_assertions)]
         app.add_systems(
             self.schedule,
-            debug_assert_user_data.after(RapierSystems::SyncBevy),
+            debug_assert_user_data.after(RapierSystems::Sync),
         );
     }
 }
@@ -116,27 +115,26 @@ fn step(
     mut physics_world: ResMut<RapierPhysicsWorld>,
     rigid_bodies: Query<&RapierRigidBody>,
     colliders: Query<&RapierCollider>,
-    mut channel: Local<Option<(RapierCollisionEventSender, mpsc::Receiver<CollisionEvent>)>>,
+    events: Local<RapierEvents>,
     mut commands: Commands,
 ) {
-    let (collision_event_tx, collision_event_rx) = channel.get_or_insert_with(|| {
-        let (collision_event_tx, collision_event_rx) = mpsc::channel();
-        (
-            RapierCollisionEventSender(collision_event_tx),
-            collision_event_rx,
-        )
-    });
+    let RapierEvents {
+        channel_event_collector,
+        collision_event_rx,
+        contact_force_event_rx,
+        soft_body_tear_event_rx,
+    } = &*events;
 
-    physics_world.step(collision_event_tx);
+    physics_world.step(channel_event_collector);
 
     #[derive(Clone, Copy)]
     struct CollisionEntity {
         entity: Entity,
         can_recive: bool,
     }
-    let collision_entity = |ch| {
+    let collision_entity = |ch, active_events| {
         let c = physics_world.colliders.get(ch)?;
-        let can_recive = c.active_events().contains(ActiveEvents::COLLISION_EVENTS);
+        let can_recive = c.active_events().contains(active_events);
 
         if let Some(entity) = user_data_to_entity(c.user_data) {
             let collider_roundtrip_success = colliders.get(entity).is_ok_and(|rc| rc.handle == ch);
@@ -162,8 +160,8 @@ fn step(
         let ch1 = event.collider1();
         let ch2 = event.collider2();
 
-        let ce1 = collision_entity(ch1);
-        let ce2 = collision_entity(ch2);
+        let ce1 = collision_entity(ch1, ActiveEvents::COLLISION_EVENTS);
+        let ce2 = collision_entity(ch2, ActiveEvents::COLLISION_EVENTS);
 
         let collision_pairs = [(ce1, ce2), (ce2, ce1)];
         for (ce, ce_other) in collision_pairs {
@@ -180,10 +178,32 @@ fn step(
             }
         }
     }
+    while let Ok(event) = contact_force_event_rx.try_recv() {
+        let ch1 = event.collider1;
+        let ch2 = event.collider2;
+
+        let ce1 = collision_entity(ch1, ActiveEvents::CONTACT_FORCE_EVENTS);
+        let ce2 = collision_entity(ch2, ActiveEvents::CONTACT_FORCE_EVENTS);
+
+        let collision_pairs = [(ce1, ce2), (ce2, ce1)];
+        for (ce, ce_other) in collision_pairs {
+            if let Some(CollisionEntity {
+                entity,
+                can_recive: true,
+            }) = ce
+            {
+                commands.trigger(RapierContactForceEvent {
+                    entity,
+                    other: ce_other.map(|ce| ce.entity),
+                    event,
+                });
+            }
+        }
+    }
 }
 
 #[allow(clippy::type_complexity)]
-fn sync_bevy(
+fn sync(
     physics_world: Res<RapierPhysicsWorld>,
     mut transform_params: ParamSet<(
         Query<(&mut Transform, &RapierRigidBody)>,
