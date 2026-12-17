@@ -5,16 +5,16 @@ use std::sync::mpsc;
 #[derive(EntityEvent, Debug, Clone, Copy)]
 pub struct RapierCollisionEvent {
     #[event_target]
-    pub entity: Entity,
-    pub other: Option<Entity>,
+    pub entity1: Entity,
+    pub entity2: Option<Entity>,
     pub event: CollisionEvent,
 }
 
 #[derive(EntityEvent, Debug, Clone, Copy)]
 pub struct RapierContactForceEvent {
     #[event_target]
-    pub entity: Entity,
-    pub other: Option<Entity>,
+    pub entity1: Entity,
+    pub entity2: Option<Entity>,
     pub event: ContactForceEvent,
 }
 

@@ -5,6 +5,7 @@ use bevy::{
     prelude::*,
 };
 use prelude::*;
+use std::mem;
 use util::user_data_to_entity;
 
 pub mod collider;
@@ -163,19 +164,32 @@ fn step(
         let ce1 = collision_entity(ch1, ActiveEvents::COLLISION_EVENTS);
         let ce2 = collision_entity(ch2, ActiveEvents::COLLISION_EVENTS);
 
-        let collision_pairs = [(ce1, ce2), (ce2, ce1)];
-        for (ce, ce_other) in collision_pairs {
-            if let Some(CollisionEntity {
-                entity,
-                can_recive: true,
-            }) = ce
-            {
-                commands.trigger(RapierCollisionEvent {
-                    entity,
-                    other: ce_other.map(|ce| ce.entity),
-                    event,
-                });
+        if let Some(CollisionEntity {
+            entity: entity1,
+            can_recive: true,
+        }) = ce1
+        {
+            commands.trigger(RapierCollisionEvent {
+                entity1,
+                entity2: ce2.map(|ce| ce.entity),
+                event,
+            });
+        }
+        if let Some(CollisionEntity {
+            entity: entity1,
+            can_recive: true,
+        }) = ce2
+        {
+            let mut swapped_event = event;
+            match &mut swapped_event {
+                CollisionEvent::Started(ch1, ch2, _flags)
+                | CollisionEvent::Stopped(ch1, ch2, _flags) => mem::swap(ch1, ch2),
             }
+            commands.trigger(RapierCollisionEvent {
+                entity1,
+                entity2: ce1.map(|ce| ce.entity),
+                event: swapped_event,
+            });
         }
     }
     while let Ok(event) = contact_force_event_rx.try_recv() {
@@ -185,19 +199,36 @@ fn step(
         let ce1 = collision_entity(ch1, ActiveEvents::CONTACT_FORCE_EVENTS);
         let ce2 = collision_entity(ch2, ActiveEvents::CONTACT_FORCE_EVENTS);
 
-        let collision_pairs = [(ce1, ce2), (ce2, ce1)];
-        for (ce, ce_other) in collision_pairs {
-            if let Some(CollisionEntity {
-                entity,
-                can_recive: true,
-            }) = ce
-            {
-                commands.trigger(RapierContactForceEvent {
-                    entity,
-                    other: ce_other.map(|ce| ce.entity),
-                    event,
-                });
-            }
+        if let Some(CollisionEntity {
+            entity: entity1,
+            can_recive: true,
+        }) = ce1
+        {
+            commands.trigger(RapierContactForceEvent {
+                entity1,
+                entity2: ce2.map(|ce| ce.entity),
+                event,
+            });
+        }
+        if let Some(CollisionEntity {
+            entity: entity1,
+            can_recive: true,
+        }) = ce2
+        {
+            let swapped_event = ContactForceEvent {
+                collider1: event.collider2,
+                collider2: event.collider1,
+                total_force: event.total_force,
+                total_force_magnitude: event.total_force_magnitude,
+                max_force_direction: event.max_force_direction,
+                max_force_magnitude: event.max_force_magnitude,
+                started: event.started,
+            };
+            commands.trigger(RapierContactForceEvent {
+                entity1,
+                entity2: ce1.map(|ce| ce.entity),
+                event: swapped_event,
+            });
         }
     }
     while let Ok(event) = soft_body_tear_event_rx.try_recv() {
