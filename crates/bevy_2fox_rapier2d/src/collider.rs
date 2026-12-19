@@ -17,6 +17,7 @@ pub struct RapierCollider {
     /// The [`Transform::translation`] z is set to this value.
     /// The other parts of the [`Transform`] come from the [`Collider::position`].
     pub z_index: f32,
+    pub remove_on_discard: bool,
 }
 
 impl RapierCollider {
@@ -40,12 +41,17 @@ impl RapierCollider {
     }
 
     fn on_discard(mut world: DeferredWorld, cx: HookContext) {
-        let Some(ch) = world.get::<Self>(cx.entity).map(|ch| ch.handle) else {
+        let Some((ch, remove_on_discard)) = world
+            .get::<Self>(cx.entity)
+            .map(|ch| (ch.handle, ch.remove_on_discard))
+        else {
             return;
         };
-        let mut physics_world = world.resource_mut::<RapierPhysicsWorld>();
-        if physics_world.remove_collider(ch).is_none() {
-            error!("Entity contained invalid {}.", type_name::<Self>());
+        if remove_on_discard {
+            let mut physics_world = world.resource_mut::<RapierPhysicsWorld>();
+            if physics_world.remove_collider(ch).is_none() {
+                error!("Entity contained invalid {}.", type_name::<Self>());
+            }
         }
     }
 }

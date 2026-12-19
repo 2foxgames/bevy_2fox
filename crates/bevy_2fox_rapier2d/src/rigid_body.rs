@@ -17,6 +17,7 @@ pub struct RapierRigidBody {
     /// The [`Transform::translation`] z is set to this value.
     /// The other parts of the [`Transform`] come from the [`RigidBody::position`].
     pub z_index: f32,
+    pub remove_on_discard: bool,
 }
 
 impl RapierRigidBody {
@@ -40,12 +41,17 @@ impl RapierRigidBody {
     }
 
     fn on_discard(mut world: DeferredWorld, cx: HookContext) {
-        let Some(rbh) = world.get::<Self>(cx.entity).map(|rbh| rbh.handle) else {
+        let Some((rbh, remove_on_discard)) = world
+            .get::<Self>(cx.entity)
+            .map(|rbh| (rbh.handle, rbh.remove_on_discard))
+        else {
             return;
         };
-        let mut physics_world = world.resource_mut::<RapierPhysicsWorld>();
-        if physics_world.remove_body(rbh).is_none() {
-            error!("Entity contained invalid {}.", type_name::<Self>());
+        if remove_on_discard {
+            let mut physics_world = world.resource_mut::<RapierPhysicsWorld>();
+            if physics_world.remove_body(rbh).is_none() {
+                error!("Entity contained invalid {}.", type_name::<Self>());
+            }
         }
     }
 }

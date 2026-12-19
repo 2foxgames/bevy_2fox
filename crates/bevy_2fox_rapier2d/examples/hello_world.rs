@@ -41,6 +41,7 @@ fn startup(mut physics_world: ResMut<RapierPhysicsWorld>, mut commands: Commands
         RapierCollider {
             handle: ground_collider_handle,
             z_index: -1.0,
+            remove_on_discard: true,
         },
         Sprite::sized(Vec2::new(800.0, 20.0)),
     ));
@@ -56,6 +57,7 @@ fn startup(mut physics_world: ResMut<RapierPhysicsWorld>, mut commands: Commands
         RapierRigidBody {
             handle: cuboid_rigid_body_handle,
             z_index: 0.0,
+            remove_on_discard: true,
         },
         TransformFixedInterpolation::default(),
         Sprite::sized(Vec2::new(20.0, 40.0)),
