@@ -13,7 +13,6 @@ TwoFoxDefaultPlugins:
 - bevy_2fox_async_ecs
 - bevy_2fox_fixed_interpolation
 - bevy_2fox_pointer_order
-- bevy_2fox_relationship
 - bevy_2fox_time_smoothing
 
 Other:
