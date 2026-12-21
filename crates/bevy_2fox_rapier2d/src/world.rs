@@ -52,9 +52,14 @@ impl RapierPhysicsWorld {
         context: &RapierPhysicsWorldContext,
         collider: &Collider,
     ) -> Option<Entity> {
-        let entity = user_data_to_entity(collider.user_data)?;
-        let rapier_collider = context.colliders.get(entity).ok()?;
-        self.entity_of_collider_and_handle(context, collider, rapier_collider.handle)
+        if let Some(entity) = user_data_to_entity(collider.user_data)
+            && let Ok(rapier_collider) = context.colliders.get(entity)
+        {
+            self.entity_of_collider_and_handle(context, collider, rapier_collider.handle)
+        } else {
+            let parent = collider.parent()?;
+            self.entity_of_rigid_body_handle(context, parent)
+        }
     }
 
     pub fn entity_of_collider_handle(
@@ -72,17 +77,17 @@ impl RapierPhysicsWorld {
         collider: &Collider,
         handle: ColliderHandle,
     ) -> Option<Entity> {
-        let entity = user_data_to_entity(collider.user_data)?;
-        let collider_roundtrip_success = context
-            .colliders
-            .get(entity)
-            .is_ok_and(|rc| rc.handle == handle);
-        if collider_roundtrip_success {
-            Some(entity)
-        } else {
-            let parent = collider.parent()?;
-            self.entity_of_rigid_body_handle(context, parent)
+        if let Some(entity) = user_data_to_entity(collider.user_data) {
+            let collider_roundtrip_success = context
+                .colliders
+                .get(entity)
+                .is_ok_and(|rc| rc.handle == handle);
+            if collider_roundtrip_success {
+                return Some(entity);
+            }
         }
+        let parent = collider.parent()?;
+        self.entity_of_rigid_body_handle(context, parent)
     }
 }
 
