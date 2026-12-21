@@ -5,6 +5,8 @@ pub fn entity_to_user_data(entity: Entity) -> u128 {
     entity.to_bits() as u128
 }
 
+/// To get the associated Entity of a [`RigidBody`] or [`Collider`] use the provided functions in
+/// [`PhysicsWorld`].
 pub fn user_data_to_entity(user_data: u128) -> Option<Entity> {
     Entity::try_from_bits(user_data.try_into().ok()?)
 }

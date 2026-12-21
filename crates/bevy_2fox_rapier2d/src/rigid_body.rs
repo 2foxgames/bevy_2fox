@@ -8,7 +8,7 @@ use std::any::type_name;
 /// On [`Component`] insert the [`RigidBody::user_data`] is set to track their entity and the
 /// [`Transform`] is set to the [`RigidBody::position`].
 /// The [`Transform`] component of an entity with this component is always set to the [`RigidBody`]
-/// [`Pose`] in the [`RapierSystems::SyncBevy`] system set.
+/// [`Pose`] in the [`RapierSystems::Sync`] system set.
 #[derive(Component, Debug, Clone, Copy, PartialEq)]
 #[require(Transform)]
 #[component(on_insert, on_discard)]

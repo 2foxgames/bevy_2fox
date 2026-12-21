@@ -114,8 +114,7 @@ impl RapierPlugin {
 
 fn step(
     mut physics_world: ResMut<RapierPhysicsWorld>,
-    rigid_bodies: Query<&RapierRigidBody>,
-    colliders: Query<&RapierCollider>,
+    physics_world_context: RapierPhysicsWorldContext,
     events: Local<RapierEvents>,
     mut commands: Commands,
 ) {
@@ -136,26 +135,8 @@ fn step(
     let collision_entity = |ch, active_events| {
         let c = physics_world.colliders.get(ch)?;
         let can_recive = c.active_events().contains(active_events);
-
-        if let Some(entity) = user_data_to_entity(c.user_data) {
-            let collider_roundtrip_success = colliders.get(entity).is_ok_and(|rc| rc.handle == ch);
-            if collider_roundtrip_success {
-                return Some(CollisionEntity { entity, can_recive });
-            }
-        }
-
-        if let Some(rbh) = c.parent()
-            && let Some(rb) = physics_world.bodies.get(rbh)
-            && let Some(entity) = user_data_to_entity(rb.user_data)
-        {
-            let rigid_body_roundtrip_success =
-                rigid_bodies.get(entity).is_ok_and(|rrb| rrb.handle == rbh);
-            if rigid_body_roundtrip_success {
-                return Some(CollisionEntity { entity, can_recive });
-            }
-        }
-
-        None
+        let entity = physics_world.entity_of_collider_and_handle(&physics_world_context, c, ch)?;
+        Some(CollisionEntity { entity, can_recive })
     };
     while let Ok(event) = collision_event_rx.try_recv() {
         let ch1 = event.collider1();
