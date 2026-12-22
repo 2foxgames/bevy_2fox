@@ -20,7 +20,7 @@ pub mod prelude {
     #[cfg(feature = "debug_render")]
     pub use super::render::*;
     pub use super::{
-        RapierPlugin, RapierSystems,
+        RapierPlugin, RapierSystems, RapierUserSystems,
         collider::*,
         event::*,
         rigid_body::*,
@@ -36,6 +36,22 @@ pub mod prelude {
 pub enum RapierSystems {
     Step,
     Sync,
+}
+
+/// This set exists in [`RapierPlugin::schedule`].
+///
+/// - [`RapierUserSystems::First`]
+/// - [`RapierUserSystems::PreStep`]
+/// - [`RapierSystems::Step`]
+/// - [`RapierUserSystems::PostStep`]
+/// - [`RapierSystems::Sync`]
+/// - [`RapierUserSystems::Last`]
+#[derive(SystemSet, Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum RapierUserSystems {
+    First,
+    PreStep,
+    PostStep,
+    Last,
 }
 
 /// Ensure [`PhysicsWorld::integration_parameters`] [`IntegrationParameters::dt`] is set correct.
@@ -70,7 +86,15 @@ impl Plugin for RapierPlugin {
         })
         .configure_sets(
             self.schedule,
-            (RapierSystems::Step, RapierSystems::Sync).chain(),
+            (
+                RapierUserSystems::First,
+                RapierUserSystems::PreStep,
+                RapierSystems::Step,
+                RapierUserSystems::PostStep,
+                RapierSystems::Sync,
+                RapierUserSystems::Last,
+            )
+                .chain(),
         )
         .add_systems(
             self.schedule,
