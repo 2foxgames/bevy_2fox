@@ -15,9 +15,6 @@ TwoFoxDefaultPlugins:
 - bevy_2fox_pointer_order
 - bevy_2fox_time_smoothing
 
-Other:
-- bevy_2fox_rapier2d
-
 Workarounds:
 - bevy_2fox_audio
 - bevy_2fox_sdl3
